@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -30,21 +32,32 @@ func main() {
 
 	router := gin.Default()
 	router.Use(cors.New(cors.Config{
-		AllowOrigins: []string{"http://localhost:5173"},
+		AllowOrigins: allowedOrigins(),
 		AllowMethods: []string{
 			http.MethodGet,
 			http.MethodPost,
+			http.MethodPut,
 			http.MethodPatch,
+			http.MethodDelete,
 			http.MethodOptions,
 		},
 		AllowHeaders: []string{
 			"Origin",
 			"Content-Type",
-			"Accept",
 			"Authorization",
 			"Idempotency-Key",
 		},
 	}))
+
+	router.GET("/health", func(c *gin.Context) {
+		pingContext, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+		defer cancel()
+		if err := pool.Ping(pingContext); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "error", "database": "disconnected"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "database": "connected"})
+	})
 
 	handlers.NewAuthHandlers(pool).RegisterRoutes(router)
 	handlers.NewAPIHandlers(pool).RegisterRoutes(router)
@@ -56,6 +69,24 @@ func main() {
 	if err := router.Run(":" + port); err != nil {
 		log.Fatalf("start HTTP server: %v", err)
 	}
+}
+
+func allowedOrigins() []string {
+	origins := os.Getenv("ALLOWED_ORIGINS")
+	if strings.TrimSpace(origins) == "" {
+		origins = "http://localhost:5173,http://localhost:3000"
+	}
+
+	allowed := make([]string, 0)
+	for _, origin := range strings.Split(origins, ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			allowed = append(allowed, origin)
+		}
+	}
+	if len(allowed) == 0 {
+		return []string{"http://localhost:5173", "http://localhost:3000"}
+	}
+	return allowed
 }
 
 func loadEnvironment() error {

@@ -36,6 +36,32 @@ docker compose up --build
 
 Open [http://localhost:3000](http://localhost:3000). Nginx serves the React single-page app and reverse-proxies `/api/` requests to the Go backend, so browser traffic uses one origin. PostgreSQL data persists in the named `postgres_data` volume. Stop the stack with `Ctrl+C`, or run `docker compose down` in another terminal. The Compose credentials and JWT secret are development defaults; replace them before deployment.
 
+## Live Cloud Deployment
+
+The repository includes a Render Blueprint in [`render.yaml`](render.yaml). Render supports Docker services with an explicit Dockerfile and build context, health checks, generated secrets, and managed PostgreSQL connections referenced from a database resource ([Blueprint reference](https://render.com/docs/blueprint-spec)).
+
+### Render + Vercel
+
+1. Push the repository to GitHub and connect it to Render. In the Render dashboard, choose **New → Blueprint**, select this repository and branch, and apply `render.yaml` from the repository root.
+2. Render creates the managed PostgreSQL database `pitor-db` and the Docker web service `pitor-backend`. The backend gets `DATABASE_URL` from Render's private database connection string, a generated `JWT_SECRET`, and `/health` health checks. The Go application applies the schema migration when it starts.
+3. Wait for `pitor-backend` to finish deploying, then copy its public URL, such as `https://pitor-backend.onrender.com`. Confirm that `https://<backend-host>/health` returns `{"database":"connected","status":"ok"}`.
+4. In Vercel, import the same repository. Set the project **Root Directory** to `frontend`, keep the Vite build command `npm run build` and output directory `dist`, and add this production environment variable:
+
+   ```text
+   VITE_API_URL=https://<backend-host>/api
+   ```
+
+   Replace `<backend-host>` with the Render hostname, without a trailing slash before `/api`, then deploy the frontend. The API client uses this build-time value for all API requests; `frontend/vercel.json` rewrites client-side page routes to the React app.
+
+5. Copy the Vercel production domain (for example, `https://pitor-store.vercel.app`) and replace the `ALLOWED_ORIGINS` placeholder in `render.yaml` with that exact origin. If the Blueprint is already deployed, update `ALLOWED_ORIGINS` in the Render service's environment settings and redeploy the backend. Separate multiple origins with commas; do not include a trailing slash.
+6. Open the Vercel URL and sign in with the seeded local-demo administrator credentials `admin@pitor.com` / `admin123`. Replace those credentials before using the deployment with real users.
+
+### Alternative: Neon + Railway
+
+1. Create a PostgreSQL database in Neon and copy its pooled or direct connection URL. Keep the required `pitor_db` database name, or update the integration-test-specific configuration if using another database locally. Neon URLs commonly require `sslmode=require`.
+2. Create a Railway service from this repository and set its root directory to `backend` so Railway builds `backend/Dockerfile` with the backend as its Docker context. Configure `DATABASE_URL` with the Neon URL, `JWT_SECRET` with a long random value, `ALLOWED_ORIGINS` with the eventual Vercel origin, and `PORT` to the port Railway assigns (or `8080` if configured).
+3. Deploy the service and use its public URL for the same health check and Vercel `VITE_API_URL` setting described above. Once Vercel assigns the frontend domain, update `ALLOWED_ORIGINS` in Railway and redeploy.
+
 ## Local Setup
 
 Requirements: Go 1.23+, Node.js with npm, and PostgreSQL.
@@ -66,7 +92,7 @@ Requirements: Go 1.23+, Node.js with npm, and PostgreSQL.
    npm run dev
    ```
 
-   Open the local URL printed by Vite (typically `http://localhost:5173`). The frontend uses `VITE_API_URL` when set and otherwise calls `http://localhost:8080/api`.
+   Open the local URL printed by Vite (typically `http://localhost:5173`). Set `VITE_API_URL` to the Go API base URL (typically `http://localhost:8080/api`); if unset, the frontend uses the same-origin `/api` path.
 
 ## Stress and Integration Tests
 
