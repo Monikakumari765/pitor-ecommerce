@@ -28,6 +28,7 @@ import {
   updateOrderStatus as requestOrderStatus,
 } from '../../services/api';
 import InvoiceDownloadButton from '../../components/InvoiceDownloadButton';
+import ProductImage from '../../components/ProductImage';
 import AdminCoupons from './AdminCoupons';
 
 const ORDER_STATUSES = [
@@ -239,6 +240,8 @@ export default function AdminDashboard({
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [productForm, setProductForm] = useState(EMPTY_PRODUCT_FORM);
   const [isProductSubmitting, setIsProductSubmitting] = useState(false);
+  const imageURL = productForm.image_url.trim();
+  const previewURL = /^https?:\/\//i.test(imageURL) && URL.canParse(imageURL) ? imageURL : '';
 
   useEffect(() => {
     const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:8080/api').replace(/\/+$/, '');
@@ -875,10 +878,21 @@ export default function AdminDashboard({
                   Price
                   <input required type="number" min="0" step="0.01" name="price" value={productForm.price} onChange={handleProductFormChange} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5" />
                 </label>
-                <label className="text-sm font-medium text-gray-700 sm:col-span-2">
-                  Image URL
-                  <input type="url" name="image_url" value={productForm.image_url} onChange={handleProductFormChange} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5" />
-                </label>
+                <div className="flex items-start gap-4 sm:col-span-2">
+                  <label className="min-w-0 flex-1 text-sm font-medium text-gray-700">
+                    Image URL
+                    <input type="url" name="image_url" value={productForm.image_url} onChange={handleProductFormChange} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5" />
+                  </label>
+                  <figure className="w-24 shrink-0 sm:w-36">
+                    <figcaption className="mb-1 text-sm font-medium text-gray-700">Image preview</figcaption>
+                    <ProductImage
+                      key={previewURL}
+                      src={previewURL}
+                      alt="Product photo preview"
+                      className="aspect-[4/3] w-full rounded-lg border border-gray-200"
+                    />
+                  </figure>
+                </div>
                 <label className="text-sm font-medium text-gray-700">
                   Initial stock
                   <input required type="number" min="1" step="1" name="initial_stock" value={productForm.initial_stock} onChange={handleProductFormChange} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5" />

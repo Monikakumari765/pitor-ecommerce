@@ -318,10 +318,11 @@ export default function HomePage({
       </div>
       {detailsProduct && (
         <ProductDetailsModal
-          key={detailsProduct.id}
           product={detailsProduct}
+          products={products.length > 0 ? products : filteredProducts}
           authUser={authUser}
           onClose={() => setDetailsProduct(null)}
+          onSelectProduct={setDetailsProduct}
           onReviewSaved={refreshProducts}
         />
       )}

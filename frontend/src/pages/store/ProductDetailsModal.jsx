@@ -8,22 +8,77 @@ import { formatRupees } from '../../utils/currency';
 const ratings = [1, 2, 3, 4, 5];
 const formatReviewDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format;
 
-export default function ProductDetailsModal({ product, authUser, onClose, onReviewSaved }) {
+export default function ProductDetailsModal({
+  product,
+  products,
+  authUser,
+  onClose,
+  onSelectProduct,
+  onReviewSaved,
+}) {
   const dialogRef = useRef(null);
-  const [reviews, setReviews] = useState(null);
-  const [loadError, setLoadError] = useState('');
-  const [loadAttempt, setLoadAttempt] = useState(0);
-  const [rating, setRating] = useState(0);
-  const [comment, setComment] = useState('');
+  const titleRef = useRef(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
-  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     dialog.showModal();
     return () => dialog.close();
   }, []);
+
+  useEffect(() => {
+    dialogRef.current.scrollTop = 0;
+    titleRef.current.focus({ preventScroll: true });
+  }, [product.id]);
+
+  const relatedProducts = products
+    .filter((item) => item.category === product.category && item.id !== product.id)
+    .slice(0, 3);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="product-details-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!isSaving) onClose();
+      }}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl backdrop:bg-slate-950/60"
+    >
+      <ProductDetails
+        key={product.id}
+        product={product}
+        titleRef={titleRef}
+        relatedProducts={relatedProducts}
+        authUser={authUser}
+        isSaving={isSaving}
+        setIsSaving={setIsSaving}
+        onClose={onClose}
+        onSelectProduct={onSelectProduct}
+        onReviewSaved={onReviewSaved}
+      />
+    </dialog>
+  );
+}
+
+function ProductDetails({
+  product,
+  titleRef,
+  relatedProducts,
+  authUser,
+  isSaving,
+  setIsSaving,
+  onClose,
+  onSelectProduct,
+  onReviewSaved,
+}) {
+  const [reviews, setReviews] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saved, setSaved] = useState(false);
 
   const userId = authUser?.id;
   useEffect(() => {
@@ -71,21 +126,13 @@ export default function ProductDetailsModal({ product, authUser, onClose, onRevi
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby="product-details-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!isSaving) onClose();
-      }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl backdrop:bg-slate-950/60"
-    >
+    <>
       <header className="flex items-start justify-between border-b border-gray-200 px-5 py-5 sm:px-7">
         <div className="flex min-w-0 items-center gap-4">
           <ProductImage src={product.image_url} className="h-20 w-20 shrink-0 rounded-xl sm:h-28 sm:w-28" />
           <div className="min-w-0">
             <p className="text-sm text-gray-500">{product.category}</p>
-            <h2 id="product-details-title" className="mt-1 break-words text-xl font-bold text-gray-900 sm:text-2xl">
+            <h2 ref={titleRef} tabIndex={-1} id="product-details-title" className="mt-1 break-words text-xl font-bold text-gray-900 sm:text-2xl">
               {product.name}
             </h2>
             <p className="mt-2 font-semibold text-gray-900">{formatRupees(product.price)}</p>
@@ -226,6 +273,27 @@ export default function ProductDetailsModal({ product, authUser, onClose, onRevi
           )}
         </section>
       </div>
-    </dialog>
+      {relatedProducts.length > 0 && (
+        <section aria-labelledby="related-products-title" className="border-t border-gray-200 px-5 py-5 sm:px-7">
+          <h3 id="related-products-title" className="text-lg font-bold text-gray-900">You May Also Like</h3>
+          <ul className="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 pt-1">
+            {relatedProducts.map((item) => (
+              <li key={item.id} className="min-w-0 shrink-0 basis-3/4 snap-start sm:basis-[calc((100%_-_1.5rem)/3)]">
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => onSelectProduct(item)}
+                  className="flex h-full w-full flex-col rounded-xl border border-gray-200 p-2 text-left hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50"
+                >
+                  <ProductImage src={item.image_url} className="aspect-[3/2] w-full rounded-lg" />
+                  <span className="mt-2 break-words text-sm font-semibold text-gray-900">{item.name}</span>
+                  <span className="mt-auto pt-1 text-sm text-gray-600">{formatRupees(item.price)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }
