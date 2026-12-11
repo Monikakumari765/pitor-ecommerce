@@ -290,7 +290,7 @@ func (handlers *APIHandlers) GetProducts(c *gin.Context) {
 		        i.available_stock, i.reserved_stock
 		 FROM products AS p
 		 JOIN inventory AS i ON i.product_id = p.id
-		 WHERE ($1 = '' OR p.name ILIKE $2 OR p.sku ILIKE $2)
+		 WHERE ($1 = '' OR p.name ILIKE $2 OR p.sku ILIKE $2 OR p.category ILIKE $2)
 		   AND ($3 = '' OR p.category = $3)
 		   AND (NOT $4 OR i.available_stock > 0)
 		 ORDER BY %s`, orderBy),

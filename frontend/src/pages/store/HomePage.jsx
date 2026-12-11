@@ -21,6 +21,7 @@ const categoryImages = {
 
 export default function HomePage({
   searchQuery = '',
+  submittedSearchQuery = null,
   addToCart,
   products = [],
   isLoading = false,
@@ -33,7 +34,8 @@ export default function HomePage({
   const [loadedProductsSource, setLoadedProductsSource] = useState(null);
   const [filterError, setFilterError] = useState(null);
   const categoryFilter = selectedCategory === 'All Categories' ? '' : selectedCategory;
-  const searchFilter = debouncedSearchQuery.trim();
+  const searchFilter =
+    (searchQuery === submittedSearchQuery ? searchQuery : debouncedSearchQuery).trim();
   const filtersKey = JSON.stringify([searchFilter, categoryFilter, selectedSort]);
   const isFiltering = loadedFiltersKey !== filtersKey || loadedProductsSource !== products;
 

@@ -18,6 +18,7 @@ function App() {
     }
   });
   const [searchQuery, setSearchQuery] = useState('');
+  const [submittedSearchQuery, setSubmittedSearchQuery] = useState(null);
   const [cart, setCart] = useState([]);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -107,6 +108,7 @@ function App() {
         cartCount={cartCount}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
+        onSearchSubmit={setSubmittedSearchQuery}
         authUser={authUser}
         onLogout={logout}
       />
@@ -131,6 +133,7 @@ function App() {
           element={
             <HomePage
               searchQuery={searchQuery}
+              submittedSearchQuery={submittedSearchQuery}
               addToCart={addToCart}
               products={products}
               isLoading={isLoading}

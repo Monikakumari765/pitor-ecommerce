@@ -114,7 +114,7 @@ func run() error {
 func allowedOrigins() []string {
 	origins := os.Getenv("ALLOWED_ORIGINS")
 	if strings.TrimSpace(origins) == "" {
-		origins = "http://localhost:5173,http://localhost:3000"
+		origins = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
 	}
 
 	allowed := make([]string, 0)
@@ -124,7 +124,7 @@ func allowedOrigins() []string {
 		}
 	}
 	if len(allowed) == 0 {
-		return []string{"http://localhost:5173", "http://localhost:3000"}
+		return []string{"http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000"}
 	}
 	return allowed
 }

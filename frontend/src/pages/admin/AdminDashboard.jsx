@@ -112,7 +112,7 @@ export default function AdminDashboard({
   const [isProductSubmitting, setIsProductSubmitting] = useState(false);
 
   useEffect(() => {
-    const apiBase = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
+    const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:8080/api').replace(/\/+$/, '');
     let eventSource;
     let alertTimeout;
     let retryTimeout;
