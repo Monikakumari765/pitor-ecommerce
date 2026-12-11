@@ -1,0 +1,49 @@
+import { Link } from 'react-router-dom';
+import { Search, ShoppingCart, User, LayoutDashboard } from 'lucide-react';
+
+export default function Navbar({ cartCount = 0, searchQuery, setSearchQuery }) {
+  return (
+    <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        {/* Brand Logo */}
+        <Link to="/" className="flex items-center gap-2 font-bold text-2xl text-blue-600">
+          <span className="bg-blue-600 text-white px-2.5 py-0.5 rounded-lg">P</span>
+          <span className="text-gray-900">PITOR</span>
+        </Link>
+
+        {/* Search Input */}
+        <div className="flex-1 max-w-xl relative">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search for products..."
+            className="w-full pl-4 pr-10 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-blue-500"
+          />
+          <Search className="w-4 h-4 text-gray-400 absolute right-3 top-3" />
+        </div>
+
+        {/* Action Links */}
+        <div className="flex items-center gap-5 text-sm font-medium text-gray-700">
+          <Link to="/admin" className="flex items-center gap-1.5 hover:text-blue-600">
+            <LayoutDashboard className="w-4 h-4" />
+            <span>Admin</span>
+          </Link>
+          <Link to="/cart" className="relative flex items-center gap-1.5 hover:text-blue-600">
+            <ShoppingCart className="w-5 h-5" />
+            <span>Cart</span>
+            {cartCount > 0 && (
+              <span className="bg-blue-600 text-white text-xs rounded-full px-1.5 py-0.5">
+                {cartCount}
+              </span>
+            )}
+          </Link>
+          <Link to="/login" className="flex items-center gap-1.5 hover:text-blue-600">
+            <User className="w-5 h-5" />
+            <span>Account</span>
+          </Link>
+        </div>
+      </div>
+    </header>
+  );
+}

@@ -1,0 +1,158 @@
+import { useCallback, useEffect, useState } from 'react';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import Navbar from './components/Navbar';
+import HomePage from './pages/store/HomePage';
+import CartPage from './pages/store/CartPage';
+import CheckoutPage from './pages/store/CheckoutPage';
+import AdminDashboard from './pages/admin/AdminDashboard';
+import { fetchOrders, fetchProducts } from './services/api';
+
+function App() {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [cart, setCart] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [backendError, setBackendError] = useState('');
+
+  const refreshData = useCallback(async () => {
+    try {
+      const [liveProducts, liveOrders] = await Promise.all([
+        fetchProducts(),
+        fetchOrders(),
+      ]);
+      setProducts(liveProducts);
+      setOrders(liveOrders);
+      setBackendError('');
+      return true;
+    } catch (error) {
+      console.error('Unable to load storefront data from the backend:', error);
+      setBackendError(
+        'The Go backend is unavailable. Check that it is running at the configured API URL.',
+      );
+      return false;
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timerId = window.setTimeout(() => {
+      void refreshData();
+    }, 0);
+    return () => window.clearTimeout(timerId);
+  }, [refreshData]);
+
+  const addToCart = (product) => {
+    setCart((currentCart) => {
+      const currentProduct = products.find((item) => item.id === product.id);
+      const existing = currentCart.find((item) => item.id === product.id);
+      if (
+        !currentProduct ||
+        (existing?.quantity ?? 0) >= currentProduct.available_stock
+      ) {
+        return currentCart;
+      }
+      if (existing) {
+        return currentCart.map((item) =>
+          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item,
+        );
+      }
+      return [...currentCart, { ...product, quantity: 1 }];
+    });
+  };
+
+  const clearCart = () => setCart([]);
+
+  const removeFromCart = (productId) => {
+    setCart((currentCart) => currentCart.filter((item) => item.id !== productId));
+  };
+
+  const updateQuantity = (productId, quantity) => {
+    if (quantity < 1) {
+      removeFromCart(productId);
+      return;
+    }
+    const product = products.find((item) => item.id === productId);
+    if (!product) return;
+    setCart((currentCart) =>
+      currentCart.map((item) =>
+        item.id === productId
+          ? { ...item, quantity: Math.min(quantity, product.available_stock) }
+          : item,
+      ),
+    );
+  };
+
+  const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
+
+  return (
+    <BrowserRouter>
+      <Navbar
+        cartCount={cartCount}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+      />
+      {backendError && (
+        <div
+          role="alert"
+          className="bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-800"
+        >
+          {backendError}
+          <button
+            type="button"
+            onClick={refreshData}
+            className="ml-3 underline underline-offset-2"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <HomePage
+              searchQuery={searchQuery}
+              addToCart={addToCart}
+              products={products}
+              isLoading={isLoading}
+            />
+          }
+        />
+        <Route
+          path="/cart"
+          element={
+            <CartPage
+              cart={cart}
+              updateQuantity={updateQuantity}
+              removeFromCart={removeFromCart}
+            />
+          }
+        />
+        <Route
+          path="/checkout"
+          element={
+            <CheckoutPage
+              cart={cart}
+              clearCart={clearCart}
+              refreshData={refreshData}
+            />
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <AdminDashboard
+              products={products}
+              orders={orders}
+              refreshData={refreshData}
+            />
+          }
+        />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default App;

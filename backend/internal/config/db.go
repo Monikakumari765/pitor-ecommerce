@@ -1,0 +1,139 @@
+package config
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func ConnectDB(ctx context.Context) (*pgxpool.Pool, error) {
+	poolConfig, err := buildPoolConfig()
+	if err != nil {
+		return nil, err
+	}
+
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
+	if err != nil {
+		return nil, fmt.Errorf("create PostgreSQL connection pool: %w", err)
+	}
+
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("connect to PostgreSQL: %w", err)
+	}
+
+	if err := runMigrations(ctx, pool); err != nil {
+		pool.Close()
+		return nil, err
+	}
+
+	return pool, nil
+}
+
+func buildPoolConfig() (*pgxpool.Config, error) {
+	databaseURL := os.Getenv("DATABASE_URL")
+	host := os.Getenv("DB_HOST")
+	port := os.Getenv("DB_PORT")
+	user := os.Getenv("DB_USER")
+	password, passwordSet := os.LookupEnv("DB_PASSWORD")
+	database := os.Getenv("DB_NAME")
+
+	if host != "" || port != "" || user != "" || database != "" {
+		if host == "" || port == "" || user == "" || !passwordSet || database == "" {
+			return nil, errors.New("DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, and DB_NAME must all be set together")
+		}
+
+		portNumber, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || portNumber == 0 {
+			return nil, fmt.Errorf("DB_PORT must be a valid port number: %q", port)
+		}
+
+		cfg, err := pgxpool.ParseConfig("postgres://localhost:5432/pitor_db?sslmode=disable")
+		if err != nil {
+			return nil, fmt.Errorf("parse PostgreSQL connection defaults: %w", err)
+		}
+		cfg.ConnConfig.Host = host
+		cfg.ConnConfig.Port = uint16(portNumber)
+		cfg.ConnConfig.User = user
+		cfg.ConnConfig.Password = password
+		cfg.ConnConfig.Database = database
+		return cfg, nil
+	}
+
+	if databaseURL == "" {
+		return nil, errors.New("set DATABASE_URL or all of DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, and DB_NAME")
+	}
+	cfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("parse DATABASE_URL: %w", err)
+	}
+	if password, ok := os.LookupEnv("DB_PASSWORD"); ok {
+		cfg.ConnConfig.Password = password
+	}
+	return cfg, nil
+}
+
+func runMigrations(ctx context.Context, pool *pgxpool.Pool) error {
+	migrationPaths := []string{
+		filepath.Join("migrations", "001_init_schema.sql"),
+		filepath.Join("backend", "migrations", "001_init_schema.sql"),
+	}
+	if _, currentFile, _, ok := runtime.Caller(0); ok {
+		migrationPaths = append(migrationPaths, filepath.Join(
+			filepath.Dir(currentFile),
+			"..",
+			"..",
+			"migrations",
+			"001_init_schema.sql",
+		))
+	}
+
+	var migrationSQL []byte
+	var migrationPath string
+	var readErr error
+	for _, path := range migrationPaths {
+		migrationPath = path
+		migrationSQL, readErr = os.ReadFile(path)
+		if readErr == nil {
+			break
+		}
+		if !errors.Is(readErr, os.ErrNotExist) {
+			return migrationReadError(path, readErr)
+		}
+	}
+	if readErr != nil {
+		return migrationReadError(migrationPath, readErr)
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin database migration: %w", err)
+	}
+	defer tx.Rollback(context.Background())
+
+	for _, statement := range strings.Split(string(migrationSQL), ";") {
+		statement = strings.TrimSpace(statement)
+		if statement == "" {
+			continue
+		}
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			return fmt.Errorf("run database migration statement: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit database migration: %w", err)
+	}
+
+	return nil
+}
+
+func migrationReadError(path string, err error) error {
+	return fmt.Errorf("read database migration %s: %w", path, err)
+}
