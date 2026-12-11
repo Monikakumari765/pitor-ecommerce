@@ -26,6 +26,16 @@ The browser app is served by Vite during development. The Go API serves `/api` r
 
 The migration seeds a demo administrator: `admin@pitor.com` / `admin123`. Use it to explore the admin dashboard locally, then replace the demo account credentials and `JWT_SECRET` before deploying.
 
+## Quick Start with Docker Compose
+
+From the repository root, build and start PostgreSQL, the Go API, and the React frontend:
+
+```sh
+docker compose up --build
+```
+
+Open [http://localhost:3000](http://localhost:3000). Nginx serves the React single-page app and reverse-proxies `/api/` requests to the Go backend, so browser traffic uses one origin. PostgreSQL data persists in the named `postgres_data` volume. Stop the stack with `Ctrl+C`, or run `docker compose down` in another terminal. The Compose credentials and JWT secret are development defaults; replace them before deployment.
+
 ## Local Setup
 
 Requirements: Go 1.23+, Node.js with npm, and PostgreSQL.
