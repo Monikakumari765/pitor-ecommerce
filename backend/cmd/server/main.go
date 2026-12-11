@@ -46,6 +46,7 @@ func main() {
 		},
 	}))
 
+	handlers.NewAuthHandlers(pool).RegisterRoutes(router)
 	handlers.NewAPIHandlers(pool).RegisterRoutes(router)
 
 	port := os.Getenv("PORT")

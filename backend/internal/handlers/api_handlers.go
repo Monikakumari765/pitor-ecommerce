@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pitor/backend/internal/middleware"
 	"pitor/backend/internal/services"
 )
 
@@ -60,10 +61,10 @@ func NewAPIHandlers(pool *pgxpool.Pool) *APIHandlers {
 func (handlers *APIHandlers) RegisterRoutes(router gin.IRouter) {
 	api := router.Group("/api")
 	api.GET("/products", handlers.GetProducts)
-	api.POST("/inventory/:productId/restock", handlers.RestockInventory)
+	api.POST("/inventory/:productId/restock", middleware.AuthRequired(), middleware.AdminOnly(), handlers.RestockInventory)
 	api.GET("/orders", handlers.GetOrders)
 	api.POST("/orders", handlers.CreateOrder)
-	api.PATCH("/orders/:id/status", handlers.UpdateOrderStatus)
+	api.PATCH("/orders/:id/status", middleware.AuthRequired(), middleware.AdminOnly(), handlers.UpdateOrderStatus)
 }
 
 func (handlers *APIHandlers) GetProducts(c *gin.Context) {

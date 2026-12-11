@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import HomePage from './pages/store/HomePage';
 import CartPage from './pages/store/CartPage';
 import CheckoutPage from './pages/store/CheckoutPage';
 import AdminDashboard from './pages/admin/AdminDashboard';
+import LoginPage from './pages/store/LoginPage';
 import { fetchOrders, fetchProducts } from './services/api';
 
 function App() {
+  const [authUser, setAuthUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('pitor_user') || 'null');
+    } catch {
+      return null;
+    }
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState([]);
   const [products, setProducts] = useState([]);
@@ -86,12 +94,20 @@ function App() {
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
+  const logout = () => {
+    localStorage.removeItem('pitor_token');
+    localStorage.removeItem('pitor_user');
+    setAuthUser(null);
+  };
+
   return (
     <BrowserRouter>
       <Navbar
         cartCount={cartCount}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
+        authUser={authUser}
+        onLogout={logout}
       />
       {backendError && (
         <div
@@ -143,13 +159,18 @@ function App() {
         <Route
           path="/admin"
           element={
-            <AdminDashboard
-              products={products}
-              orders={orders}
-              refreshData={refreshData}
-            />
+            authUser?.role === 'ADMIN' ? (
+              <AdminDashboard
+                products={products}
+                orders={orders}
+                refreshData={refreshData}
+              />
+            ) : (
+              <Navigate to="/login" replace />
+            )
           }
         />
+        <Route path="/login" element={<LoginPage onAuthenticated={setAuthUser} />} />
       </Routes>
     </BrowserRouter>
   );

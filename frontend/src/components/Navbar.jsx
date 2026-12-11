@@ -1,7 +1,13 @@
 import { Link } from 'react-router-dom';
-import { Search, ShoppingCart, User, LayoutDashboard } from 'lucide-react';
+import { Search, ShoppingCart, User, LayoutDashboard, LogOut } from 'lucide-react';
 
-export default function Navbar({ cartCount = 0, searchQuery, setSearchQuery }) {
+export default function Navbar({
+  cartCount = 0,
+  searchQuery,
+  setSearchQuery,
+  authUser,
+  onLogout,
+}) {
   return (
     <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
@@ -38,10 +44,24 @@ export default function Navbar({ cartCount = 0, searchQuery, setSearchQuery }) {
               </span>
             )}
           </Link>
-          <Link to="/login" className="flex items-center gap-1.5 hover:text-blue-600">
-            <User className="w-5 h-5" />
-            <span>Account</span>
-          </Link>
+          {authUser ? (
+            <div className="flex items-center gap-3">
+              <span className="hidden sm:inline text-gray-600">{authUser.name}</span>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="flex items-center gap-1.5 hover:text-blue-600"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Logout</span>
+              </button>
+            </div>
+          ) : (
+            <Link to="/login" className="flex items-center gap-1.5 hover:text-blue-600">
+              <User className="w-5 h-5" />
+              <span>Login</span>
+            </Link>
+          )}
         </div>
       </div>
     </header>

@@ -5,9 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"runtime"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -161,6 +158,7 @@ func integrationTestPool(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatalf("parse pool configuration: %v", err)
 	}
+	poolConfig.ConnConfig = config
 	poolConfig.MaxConns = 24
 	pool, err := pgxpool.NewWithConfig(context.Background(), poolConfig)
 	if err != nil {
@@ -172,29 +170,28 @@ func integrationTestPool(t *testing.T) *pgxpool.Pool {
 		pool.Close()
 		t.Fatalf("ping pitor_db: %v", err)
 	}
+	migration, err := os.ReadFile("../../migrations/001_init_schema.sql")
+	if err != nil {
+		pool.Close()
+		t.Fatalf("read PostgreSQL integration test schema ../../migrations/001_init_schema.sql: %v", err)
+	}
+	if _, err := pool.Exec(ctx, string(migration)); err != nil {
+		pool.Close()
+		t.Fatalf("apply PostgreSQL integration test schema: %v", err)
+	}
 	t.Cleanup(pool.Close)
 	return pool
 }
 
 func loadIntegrationEnv(t *testing.T) {
 	t.Helper()
-	_, testFile, _, ok := runtime.Caller(0)
-	if !ok {
+	if err := godotenv.Load("../../.env"); err == nil {
 		return
 	}
-	backendEnv := filepath.Clean(filepath.Join(filepath.Dir(testFile), "../../../backend/.env"))
-	rootEnv := filepath.Clean(filepath.Join(filepath.Dir(testFile), "../../../.env"))
-	for _, path := range []string{backendEnv, rootEnv} {
-		if _, err := os.Stat(path); err == nil {
-			if err := godotenv.Load(path); err != nil {
-				t.Fatalf("load integration environment %s: %v", path, err)
-			}
-			return
-		}
+	if err := godotenv.Load(".env"); err == nil {
+		return
 	}
-	if strings.TrimSpace(os.Getenv("DATABASE_URL")) == "" && os.Getenv("DB_NAME") == "" {
-		t.Log("no local .env found; using localhost:5432/pitor_db defaults")
-	}
+	t.Log("no ../../.env or .env found; using exported variables or localhost:5432/pitor_db defaults")
 }
 
 func createIntegrationFixture(t *testing.T, pool *pgxpool.Pool, stock int) (int, string) {

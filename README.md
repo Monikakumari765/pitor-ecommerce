@@ -22,6 +22,9 @@ The browser app is served by Vite during development. The Go API serves `/api` r
 - **Order lifecycle state machine:** normal progression is `PENDING` → `PAID` → `PACKED` → `SHIPPED` → `DELIVERED`. An order can be cancelled before delivery; `CANCELLED` is terminal. Cancellation restores its item quantities in the same transaction as the status update.
 - **Inventory audit history:** every order deduction, restock, and cancellation restoration writes a row to `inventory_audit_logs` in the same transaction as the inventory change.
 - **ACID boundaries:** an order, its items, stock deductions, and deduction audit rows commit together. A failure before commit rolls back the complete checkout.
+- **JWT authentication and role checks:** account registration and login return signed bearer tokens. Inventory restocking and order status changes require a valid `ADMIN` token; product browsing and guest checkout remain public.
+
+The migration seeds a demo administrator: `admin@pitor.com` / `admin123`. Use it to explore the admin dashboard locally, then replace the demo account credentials and `JWT_SECRET` before deploying.
 
 ## Local Setup
 
@@ -72,11 +75,15 @@ All routes are prefixed with `/api`. Request and response bodies use JSON.
 
 | Method | Path | Purpose | Request details | Success |
 | --- | --- | --- | --- | --- |
+| `POST` | `/auth/register` | Create a customer account | `{"name":"Avery Customer","email":"avery@example.com","password":"example-password"}` | `201` token and user |
+| `POST` | `/auth/login` | Sign in | `{"email":"avery@example.com","password":"example-password"}` | `200` token and user |
 | `GET` | `/products` | List products and current inventory | No body | `200` product array |
-| `POST` | `/inventory/{productId}/restock` | Add available stock | `{"quantity": 10}`; quantity must be positive | `200` updated inventory |
+| `POST` | `/inventory/{productId}/restock` | Add available stock | Requires an `ADMIN` bearer token; `{"quantity": 10}` | `200` updated inventory |
 | `GET` | `/orders` | List orders with their items | No body | `200` order array |
 | `POST` | `/orders` | Create an order | Requires `Idempotency-Key` (1–100 chars); body shown below | `201` new order; `200` replay |
-| `PATCH` | `/orders/{id}/status` | Advance or cancel an order | `{"status": "PAID"}` | `200` updated order |
+| `PATCH` | `/orders/{id}/status` | Advance or cancel an order | Requires an `ADMIN` bearer token; `{"status": "PAID"}` | `200` updated order |
+
+Send admin credentials on protected requests as `Authorization: Bearer <token>`. The login and registration response contains `token` and `user` fields.
 
 Example checkout:
 

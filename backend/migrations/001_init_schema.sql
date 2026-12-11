@@ -7,6 +7,15 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+INSERT INTO users (name, email, password_hash, role)
+VALUES (
+    'Pitor Admin',
+    'admin@pitor.com',
+    '$2a$10$fCIlutlfSgc/Jnsheo8/POpxDqE6ZNkuq9m41FFuXD4OD5Fdv6Q1S',
+    'ADMIN'
+)
+ON CONFLICT (email) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS products (
     id SERIAL PRIMARY KEY,
     sku VARCHAR(100) NOT NULL UNIQUE,
