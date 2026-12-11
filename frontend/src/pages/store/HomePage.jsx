@@ -33,9 +33,10 @@ export default function HomePage({
   const [loadedFiltersKey, setLoadedFiltersKey] = useState('');
   const [loadedProductsSource, setLoadedProductsSource] = useState(null);
   const [filterError, setFilterError] = useState(null);
-  const categoryFilter = selectedCategory === 'All Categories' ? '' : selectedCategory;
   const searchFilter =
     (searchQuery === submittedSearchQuery ? searchQuery : debouncedSearchQuery).trim();
+  const activeCategory = searchFilter ? 'All Categories' : selectedCategory;
+  const categoryFilter = activeCategory === 'All Categories' ? '' : activeCategory;
   const filtersKey = JSON.stringify([searchFilter, categoryFilter, selectedSort]);
   const isFiltering = loadedFiltersKey !== filtersKey || loadedProductsSource !== products;
 
@@ -94,7 +95,7 @@ export default function HomePage({
                 type="button"
                 onClick={() => setSelectedCategory(category)}
                 className={`w-full text-left px-4 py-2.5 rounded-lg text-sm transition ${
-                  selectedCategory === category
+                  activeCategory === category
                     ? 'bg-blue-50 text-blue-700 font-semibold'
                     : 'text-gray-700 hover:bg-gray-50'
                 }`}

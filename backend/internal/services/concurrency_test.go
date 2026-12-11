@@ -267,7 +267,13 @@ func integrationTestPool(t *testing.T) *pgxpool.Pool {
 		pool.Close()
 		t.Fatalf("ping pitor_db: %v", err)
 	}
-	for _, migrationName := range []string{"001_init_schema.sql", "002_reservations.sql"} {
+	for _, migrationName := range []string{
+		"001_init_schema.sql",
+		"002_reservations.sql",
+		"003_coupons.sql",
+		"003_processed_webhooks.sql",
+		"004_razorpay_payments.sql",
+	} {
 		migrationPath := "../../migrations/" + migrationName
 		migration, err := os.ReadFile(migrationPath)
 		if err != nil {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"net/mail"
 	"strconv"
 	"strings"
@@ -47,6 +48,7 @@ type CreateOrderRequest struct {
 	ShippingAddress json.RawMessage `json:"shipping_address"`
 	ReservationID   string          `json:"reservation_id"`
 	ReservationIDs  []string        `json:"reservation_ids"`
+	CouponCode      string          `json:"coupon_code"`
 	Items           []struct {
 		ProductID int `json:"product_id"`
 		Quantity  int `json:"quantity"`
@@ -107,6 +109,7 @@ func (handlers *APIHandlers) RegisterRoutes(router gin.IRouter) {
 	api.GET("/orders", handlers.GetOrders)
 	api.POST("/orders", handlers.CreateOrder)
 	api.GET("/my-orders", middleware.AuthRequired(), handlers.GetMyOrders)
+	api.GET("/orders/:id/invoice", middleware.AuthRequired(), handlers.DownloadOrderInvoice)
 	api.POST("/orders/:id/cancel", middleware.AuthRequired(), handlers.CancelMyOrder)
 	api.PATCH("/orders/:id/status", middleware.AuthRequired(), middleware.AdminOnly(), handlers.UpdateOrderStatus)
 }
@@ -423,6 +426,47 @@ func (handlers *APIHandlers) GetMyOrders(c *gin.Context) {
 	c.JSON(200, orders)
 }
 
+func (handlers *APIHandlers) DownloadOrderInvoice(c *gin.Context) {
+	orderID, err := strconv.Atoi(c.Param("id"))
+	if err != nil || orderID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id must be a positive integer"})
+		return
+	}
+
+	var email string
+	isAdmin := c.GetString("role") == "ADMIN"
+	if !isAdmin {
+		var ok bool
+		email, ok = handlers.authenticatedEmail(c)
+		if !ok {
+			return
+		}
+	}
+	order, err := handlers.orderService.GetOrderByID(c.Request.Context(), orderID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !isAdmin && !strings.EqualFold(order.CustomerEmail, email)) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "order not found"})
+		return
+	}
+	if err != nil {
+		c.Error(fmt.Errorf("load invoice order %d: %w", orderID, err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not load order invoice"})
+		return
+	}
+
+	pdf, err := services.GenerateOrderInvoicePDF(order, order.Items)
+	if err != nil {
+		c.Error(fmt.Errorf("generate invoice for order %d: %w", orderID, err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not generate order invoice"})
+		return
+	}
+
+	filename := fmt.Sprintf(`attachment; filename="Pitor-Invoice-%d.pdf"`, orderID)
+	c.DataFromReader(http.StatusOK, int64(len(pdf)), "application/pdf", bytes.NewReader(pdf), map[string]string{
+		"Content-Disposition": filename,
+		"Cache-Control":       "private, no-store",
+	})
+}
+
 func (handlers *APIHandlers) CancelMyOrder(c *gin.Context) {
 	orderID, err := strconv.Atoi(c.Param("id"))
 	if err != nil || orderID <= 0 {
@@ -526,13 +570,17 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 		IdempotencyKey:  idempotencyKey,
 		ReservationID:   request.ReservationID,
 		ReservationIDs:  request.ReservationIDs,
+		CouponCode:      request.CouponCode,
 		CustomerName:    strings.TrimSpace(request.CustomerName),
 		CustomerEmail:   strings.ToLower(strings.TrimSpace(request.CustomerEmail)),
 		ShippingAddress: address,
 		Items:           items,
 	})
 	if err != nil {
+		var couponErr services.CouponError
 		switch {
+		case errors.As(err, &couponErr):
+			c.JSON(409, gin.H{"code": "COUPON_INVALID", "error": couponErr.Error()})
 		case errors.Is(err, services.ErrInvalidOrder):
 			c.JSON(400, gin.H{"error": "order must include valid items and customer details"})
 		case errors.Is(err, services.ErrOutOfStock):

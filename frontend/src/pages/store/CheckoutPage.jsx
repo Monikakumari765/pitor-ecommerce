@@ -1,10 +1,46 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, CreditCard, LockKeyhole } from 'lucide-react';
-import { createOrder, createReservation, simulatePayment } from '../../services/api';
+import RazorpayMockModal from '../../components/RazorpayMockModal';
+import {
+  authorizeMockRazorpayPayment,
+  createOrder,
+  createRazorpayOrder,
+  createReservation,
+  validateCoupon,
+  verifyRazorpayPayment,
+} from '../../services/api';
 
 const inputClassName =
   'w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
+
+const formatRupees = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+}).format;
+
+let razorpayScriptPromise;
+
+function loadRazorpayCheckout() {
+  if (window.Razorpay) return Promise.resolve(true);
+  if (!razorpayScriptPromise) {
+    razorpayScriptPromise = new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => {
+        if (!window.Razorpay) razorpayScriptPromise = null;
+        resolve(Boolean(window.Razorpay));
+      };
+      script.onerror = () => {
+        razorpayScriptPromise = null;
+        resolve(false);
+      };
+      document.body.appendChild(script);
+    });
+  }
+  return razorpayScriptPromise;
+}
 
 export default function CheckoutPage({
   cart = [],
@@ -18,32 +54,58 @@ export default function CheckoutPage({
     city: '',
     postalCode: '',
   });
-  const [cardDetails, setCardDetails] = useState({
-    cardholderName: '',
-    cardNumber: '',
-    expiry: '',
-    cvv: '',
-  });
-  const [confirmation, setConfirmation] = useState(null);
   const [paymentOrder, setPaymentOrder] = useState(null);
-  const [isSimulatingPayment, setIsSimulatingPayment] = useState(false);
+  const [razorpayOrder, setRazorpayOrder] = useState(null);
+  const [isMockCheckoutOpen, setIsMockCheckoutOpen] = useState(false);
+  const [isLiveCheckoutOpen, setIsLiveCheckoutOpen] = useState(false);
+  const [livePaymentResponse, setLivePaymentResponse] = useState(null);
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [isPreparingPayment, setIsPreparingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [promoCode, setPromoCode] = useState('');
+  const [couponQuote, setCouponQuote] = useState(null);
+  const [promoError, setPromoError] = useState('');
+  const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const [reservationError, setReservationError] = useState('');
   const [reservationIds, setReservationIds] = useState([]);
   const [reservationExpiry, setReservationExpiry] = useState(null);
   const [remainingSeconds, setRemainingSeconds] = useState(null);
   const [isReserving, setIsReserving] = useState(false);
   const idempotencyKeyRef = useRef(null);
+  const liveCheckoutRef = useRef(null);
   const initialReservationAttemptedRef = useRef(false);
 
   const subtotal = cart.reduce(
-    (sum, item) => sum + item.price * item.quantity,
+    (sum, item) => sum + Math.round(item.price * 100) * item.quantity,
     0,
-  );
-  const shipping = subtotal === 0 || subtotal > 50 ? 0 : 5.99;
-  const total = subtotal + shipping;
+  ) / 100;
+  const appliedCoupon = couponQuote?.subtotal === subtotal ? couponQuote : null;
+  const total = appliedCoupon?.final_total ?? subtotal;
+  const promoNeedsApplying = Boolean(promoCode.trim() && !appliedCoupon);
+
+  const applyPromo = async () => {
+    if (!promoCode.trim() || isApplyingPromo || isSubmitting) return;
+    setIsApplyingPromo(true);
+    setPromoError('');
+    try {
+      const quote = await validateCoupon(promoCode.trim(), subtotal);
+      setPromoCode(quote.code);
+      setCouponQuote({ ...quote, subtotal });
+    } catch (error) {
+      setCouponQuote(null);
+      setPromoError(error.response?.data?.error || 'Could not validate the promo code.');
+    } finally {
+      setIsApplyingPromo(false);
+    }
+  };
+
+  const removePromo = () => {
+    setPromoCode('');
+    setCouponQuote(null);
+    setPromoError('');
+  };
 
   const handleChange = (event, setter) => {
     const { name, value } = event.target;
@@ -110,15 +172,134 @@ export default function CheckoutPage({
     minute: '2-digit',
   });
 
+  const recordSuccessfulPayment = async (order, gatewayResponse) => {
+    const result = await verifyRazorpayPayment({
+      order_id: order.id,
+      razorpay_order_id: gatewayResponse.razorpay_order_id,
+      razorpay_payment_id: gatewayResponse.razorpay_payment_id,
+      razorpay_signature: gatewayResponse.razorpay_signature,
+    });
+    if (result.order_status !== 'PAID') {
+      throw new Error('Razorpay payment could not be verified.');
+    }
+
+    await completePaidOrder({
+      ...order,
+      status: result.order_status,
+      razorpay_payment_id: result.razorpay_payment_id,
+    });
+  };
+
+  const completePaidOrder = async (order) => {
+    setPaymentOrder(order);
+    setRazorpayOrder(null);
+    setIsMockCheckoutOpen(false);
+    setLivePaymentResponse(null);
+    setPaymentError('');
+    clearCart();
+    try {
+      if (await refreshData() === false) {
+        setPaymentError('Your order is confirmed. Store availability could not be refreshed.');
+      }
+    } catch {
+      setPaymentError('Your order is confirmed. Store availability could not be refreshed.');
+    }
+  };
+
+  const verifyLivePayment = async (order, response) => {
+    setIsProcessingPayment(true);
+    setPaymentError('');
+    try {
+      await recordSuccessfulPayment(order, response);
+    } catch (error) {
+      setPaymentError(error.response?.data?.error || error.message || 'Could not verify the Razorpay payment.');
+    } finally {
+      setIsProcessingPayment(false);
+    }
+  };
+
+  const launchLiveRazorpay = async (order, gatewayOrder) => {
+    if (liveCheckoutRef.current) return;
+    setPaymentError('');
+    const scriptLoaded = await loadRazorpayCheckout();
+    if (!scriptLoaded || !window.Razorpay) {
+      throw new Error('Could not load Razorpay Checkout. Check your connection and try again.');
+    }
+
+    const checkout = new window.Razorpay({
+      key: gatewayOrder.key_id,
+      amount: gatewayOrder.amount,
+      currency: gatewayOrder.currency,
+      name: 'Pitor Store',
+      description: `Order #${order.id}`,
+      order_id: gatewayOrder.razorpay_order_id,
+      prefill: {
+        name: order.customer_name,
+        email: order.customer_email,
+      },
+      theme: { color: '#2563eb' },
+      modal: {
+        ondismiss: () => {
+          liveCheckoutRef.current = null;
+          setIsLiveCheckoutOpen(false);
+        },
+      },
+      handler: (response) => {
+        liveCheckoutRef.current = null;
+        setIsLiveCheckoutOpen(false);
+        setLivePaymentResponse(response);
+        void verifyLivePayment(order, response);
+      },
+    });
+    liveCheckoutRef.current = checkout;
+    setIsLiveCheckoutOpen(true);
+    try {
+      checkout.open();
+    } catch (error) {
+      liveCheckoutRef.current = null;
+      setIsLiveCheckoutOpen(false);
+      throw error;
+    }
+  };
+
+  const prepareRazorpayPayment = async (order) => {
+    setIsPreparingPayment(true);
+    setPaymentError('');
+    try {
+      const gatewayOrder = await createRazorpayOrder(order.id, order.idempotency_key);
+      if (
+        !gatewayOrder.razorpay_order_id ||
+        !gatewayOrder.key_id ||
+        !Number.isInteger(gatewayOrder.amount) ||
+        !['mock', 'live'].includes(gatewayOrder.mode)
+      ) {
+        throw new Error('The server returned invalid Razorpay order details.');
+      }
+      setRazorpayOrder(gatewayOrder);
+      if (gatewayOrder.mode === 'mock') {
+        setIsMockCheckoutOpen(true);
+      } else {
+        await launchLiveRazorpay(order, gatewayOrder);
+      }
+    } catch (error) {
+      setPaymentError(
+        error.response?.data?.error || error.message || 'Could not prepare Razorpay Checkout.',
+      );
+    } finally {
+      setIsPreparingPayment(false);
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (cart.length === 0 || isSubmitting || !reservationReady) return;
+    if (cart.length === 0 || isSubmitting || isApplyingPromo || promoNeedsApplying || !reservationReady) return;
 
     setIsSubmitting(true);
     setSubmitError('');
     try {
       const order = await createOrder(
         {
+          coupon_code: appliedCoupon?.code,
           customer_name: shippingAddress.fullName,
           customer_email: shippingAddress.email,
           shipping_address: {
@@ -135,8 +316,18 @@ export default function CheckoutPage({
         reservationIds,
       );
       idempotencyKeyRef.current = null;
-      setPaymentOrder(order);
+      if (order.status === 'PAID') {
+        await completePaidOrder(order);
+      } else {
+        setPaymentOrder(order);
+        await prepareRazorpayPayment(order);
+      }
     } catch (error) {
+      if (error.response?.data?.code === 'COUPON_INVALID') {
+        setCouponQuote(null);
+        setPromoError(error.response.data.error);
+        return;
+      }
       const isOutOfStock = error.response?.status === 409;
       if (error.response?.data?.error?.includes('reservation expired')) {
         setReservationIds([]);
@@ -145,7 +336,7 @@ export default function CheckoutPage({
       }
       setSubmitError(
         isOutOfStock
-          ? error.response?.data?.error || 'One or more items are no longer available. Your cart has not been cleared.'
+          ? error.response?.data?.error || 'One or more items are no longer available.'
           : 'We could not place your order. Please try again.',
       );
     } finally {
@@ -153,38 +344,52 @@ export default function CheckoutPage({
     }
   };
 
-  const handleSimulatePayment = async (eventType) => {
-    if (!paymentOrder || isSimulatingPayment || paymentOrder.status !== 'PENDING') return;
+  const handleMockPayment = async (status) => {
+    if (
+      !paymentOrder ||
+      !razorpayOrder ||
+      isProcessingPayment ||
+      paymentOrder.status !== 'PENDING'
+    ) return;
 
-    setIsSimulatingPayment(true);
+    setIsProcessingPayment(true);
     setPaymentError('');
     try {
-      const result = await simulatePayment(paymentOrder.id, eventType);
-      if (!['PAID', 'CANCELLED'].includes(result.order_status)) {
-        throw new Error('The server did not return a final payment status.');
-      }
-      const updatedOrder = { ...paymentOrder, status: result.order_status };
-      setPaymentOrder(updatedOrder);
-      if (updatedOrder.status === 'PAID') {
-        clearCart();
-      }
-      try {
-        await refreshData();
-      } catch {
-        setPaymentError('Payment was recorded, but the latest store data could not be refreshed.');
+      const authorization = await authorizeMockRazorpayPayment(
+        razorpayOrder.razorpay_order_id,
+        status,
+      );
+      if (status === 'success') {
+        await recordSuccessfulPayment(paymentOrder, authorization);
+      } else {
+        if (authorization.order_status !== 'CANCELLED') {
+          throw new Error('Could not cancel the failed payment.');
+        }
+        setPaymentOrder({ ...paymentOrder, status: authorization.order_status });
+        setRazorpayOrder(null);
+        setIsMockCheckoutOpen(false);
+        try {
+          if (await refreshData() === false) {
+            setPaymentError('Stock was restored. Store availability could not be refreshed.');
+          }
+        } catch {
+          setPaymentError('Stock was restored. Store availability could not be refreshed.');
+        }
       }
     } catch (error) {
       setPaymentError(
-        error.response?.data?.error || error.message || 'Could not process the simulated payment.',
+        error.response?.data?.error || error.message || 'Could not process the Razorpay payment.',
       );
     } finally {
-      setIsSimulatingPayment(false);
+      setIsProcessingPayment(false);
     }
   };
 
   const retryCheckoutAfterFailure = () => {
     idempotencyKeyRef.current = null;
+    setCouponQuote(null);
     setPaymentOrder(null);
+    setRazorpayOrder(null);
     setPaymentError('');
     setReservationIds([]);
     setReservationExpiry(null);
@@ -192,7 +397,7 @@ export default function CheckoutPage({
     void reserveCartStock();
   };
 
-  if (confirmation) {
+  if (paymentOrder?.status === 'PAID') {
     return (
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-16">
         <section className="rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm sm:p-12">
@@ -201,32 +406,35 @@ export default function CheckoutPage({
             Order received
           </p>
           <h1 className="mt-2 text-3xl font-bold text-gray-900">Thank you for your order!</h1>
-          <p className="mt-3 text-gray-600">
-            Your order is being processed. A confirmation will be sent to {confirmation.customer_email}.
-          </p>
+          <p className="mt-3 text-gray-600">Order #{paymentOrder.id} is confirmed.</p>
+          {paymentError && <p role="status" className="mt-3 text-sm text-gray-600">{paymentError}</p>}
           <div className="mx-auto mt-8 max-w-sm rounded-xl bg-gray-50 p-5 text-left">
             <div className="flex items-center justify-between gap-4">
-              <span className="text-sm text-gray-500">Order ID</span>
-              <span className="font-semibold text-gray-900">{confirmation.id}</span>
-            </div>
-            <div className="mt-4 flex items-center justify-between gap-4">
               <span className="text-sm text-gray-500">Order status</span>
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-bold ${
-                  confirmation.status === 'PAID'
-                    ? 'bg-green-100 text-green-700'
-                    : 'bg-amber-100 text-amber-700'
-                }`}
-              >
-                {confirmation.status}
+              <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-700">
+                {paymentOrder.status}
               </span>
             </div>
+            {paymentOrder.coupon_code && (
+              <div className="mt-4 flex items-center justify-between gap-4 text-sm text-green-700">
+                <span>Promo code ({paymentOrder.coupon_code})</span>
+                <span>−{formatRupees(paymentOrder.discount_amount)}</span>
+              </div>
+            )}
             <div className="mt-4 flex items-center justify-between gap-4">
               <span className="text-sm text-gray-500">Total</span>
               <span className="font-bold text-gray-900">
-                ${Number(confirmation.total_amount).toFixed(2)}
+                {formatRupees(paymentOrder.total_amount)}
               </span>
             </div>
+            {paymentOrder.razorpay_payment_id && (
+              <div className="mt-4 flex items-center justify-between gap-4">
+                <span className="text-sm text-gray-500">Razorpay payment ID</span>
+                <span className="break-all text-right text-sm font-semibold text-gray-900">
+                  {paymentOrder.razorpay_payment_id}
+                </span>
+              </div>
+            )}
           </div>
           <Link
             to="/"
@@ -241,17 +449,17 @@ export default function CheckoutPage({
 
   if (paymentOrder) {
     const isPending = paymentOrder.status === 'PENDING';
-    const wasSuccessful = paymentOrder.status === 'PAID';
+    const isMockPayment = razorpayOrder?.mode === 'mock';
     return (
       <main className="mx-auto max-w-2xl px-4 py-16">
         <section
-          aria-labelledby="payment-simulator-title"
+          aria-labelledby="razorpay-checkout-title"
           className="rounded-2xl border border-gray-200 bg-white p-8 shadow-sm sm:p-10"
         >
           <div className="flex items-center gap-3">
             <CreditCard className="h-7 w-7 text-blue-600" />
-            <h1 id="payment-simulator-title" className="text-2xl font-bold text-gray-900">
-              Payment Gateway Simulator
+            <h1 id="razorpay-checkout-title" className="text-2xl font-bold text-gray-900">
+              Razorpay Checkout
             </h1>
           </div>
           <p className="mt-4 text-gray-600">
@@ -259,43 +467,62 @@ export default function CheckoutPage({
           </p>
           <p className="mt-2 text-gray-700" aria-live="polite">
             Payment status:{' '}
-            <span className={`font-bold ${wasSuccessful ? 'text-green-700' : isPending ? 'text-amber-700' : 'text-red-700'}`}>
+            <span className={`font-bold ${isPending ? 'text-amber-700' : 'text-red-700'}`}>
               {paymentOrder.status}
             </span>
           </p>
-          {paymentError && (
+          {paymentError && !isMockCheckoutOpen && (
             <p role="alert" className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
               {paymentError}
             </p>
           )}
           {isPending && (
-            <div className="mt-7 grid gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                disabled={isSimulatingPayment}
-                onClick={() => handleSimulatePayment('payment.succeeded')}
-                className="rounded-lg bg-green-600 px-4 py-3 font-semibold text-white hover:bg-green-700 disabled:cursor-wait disabled:opacity-70"
-              >
-                {isSimulatingPayment ? 'Processing…' : 'Simulate Payment Success'}
-              </button>
-              <button
-                type="button"
-                disabled={isSimulatingPayment}
-                onClick={() => handleSimulatePayment('payment.failed')}
-                className="rounded-lg bg-red-600 px-4 py-3 font-semibold text-white hover:bg-red-700 disabled:cursor-wait disabled:opacity-70"
-              >
-                {isSimulatingPayment ? 'Processing…' : 'Simulate Payment Failure'}
-              </button>
+            <div className="mt-7">
+              {!razorpayOrder && (
+                <div>
+                  <p className="text-sm text-gray-600">
+                    {isPreparingPayment ? 'Preparing secure payment…' : 'Payment setup is incomplete.'}
+                  </p>
+                  {!isPreparingPayment && (
+                    <button
+                      type="button"
+                      onClick={() => void prepareRazorpayPayment(paymentOrder)}
+                      className="mt-4 rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
+                    >
+                      Retry Payment Setup
+                    </button>
+                  )}
+                </div>
+              )}
+              {razorpayOrder?.mode === 'live' && !isLiveCheckoutOpen && (
+                <button
+                  type="button"
+                  disabled={isPreparingPayment || isProcessingPayment}
+                  onClick={() => {
+                    if (livePaymentResponse) {
+                      void verifyLivePayment(paymentOrder, livePaymentResponse);
+                    } else {
+                      setIsPreparingPayment(true);
+                      void launchLiveRazorpay(paymentOrder, razorpayOrder)
+                        .catch((error) => setPaymentError(error.message || 'Could not open Razorpay Checkout.'))
+                        .finally(() => setIsPreparingPayment(false));
+                    }
+                  }}
+                  className="rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {isProcessingPayment ? 'Verifying payment…' : livePaymentResponse ? 'Retry verification' : 'Open Razorpay Checkout'}
+                </button>
+              )}
+              {isMockPayment && !isMockCheckoutOpen && (
+                <button
+                  type="button"
+                  onClick={() => setIsMockCheckoutOpen(true)}
+                  className="rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
+                >
+                  Open mock checkout
+                </button>
+              )}
             </div>
-          )}
-          {wasSuccessful && (
-            <button
-              type="button"
-              onClick={() => setConfirmation(paymentOrder)}
-              className="mt-7 rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
-            >
-              Continue
-            </button>
           )}
           {paymentOrder.status === 'CANCELLED' && (
             <div className="mt-7">
@@ -310,6 +537,16 @@ export default function CheckoutPage({
             </div>
           )}
         </section>
+        {isPending && isMockPayment && isMockCheckoutOpen && (
+          <RazorpayMockModal
+            order={{ id: paymentOrder.id, amount: razorpayOrder.amount }}
+            isProcessing={isProcessingPayment}
+            error={paymentError}
+            onClose={() => setIsMockCheckoutOpen(false)}
+            onSuccess={() => void handleMockPayment('success')}
+            onFailure={() => void handleMockPayment('failed')}
+          />
+        )}
       </main>
     );
   }
@@ -361,7 +598,7 @@ export default function CheckoutPage({
                     <p className="mt-1 text-sm text-gray-500">Quantity: {item.quantity}</p>
                   </div>
                   <p className="font-semibold text-gray-900">
-                    ${(item.price * item.quantity).toFixed(2)}
+                    {formatRupees(item.price * item.quantity)}
                   </p>
                 </div>
               ))}
@@ -421,49 +658,75 @@ export default function CheckoutPage({
               </button>
             )}
           </div>
-          <div className="mt-4 flex items-center gap-2" aria-label="Accepted payment methods">
-            <span className="rounded border border-gray-200 px-2.5 py-1 text-xs font-bold italic text-blue-800">VISA</span>
-            <span className="flex items-center gap-1 rounded border border-gray-200 px-2.5 py-1 text-xs font-semibold text-gray-700">
-              <span className="h-3 w-3 rounded-full bg-red-500" />
-              <span className="-ml-2 h-3 w-3 rounded-full bg-amber-400/90" />
-              Mastercard
-            </span>
-            <span className="rounded border border-gray-200 px-2.5 py-1 text-xs font-bold text-blue-700">PayPal</span>
-          </div>
-
-          <div className="mt-5 space-y-4">
-            <label className="block text-sm font-medium text-gray-700">
-              Cardholder Name
-              <input required autoComplete="cc-name" name="cardholderName" value={cardDetails.cardholderName} onChange={(event) => handleChange(event, setCardDetails)} className={`${inputClassName} mt-1.5`} />
-            </label>
-            <label className="block text-sm font-medium text-gray-700">
-              Card Number
-              <input required inputMode="numeric" autoComplete="cc-number" name="cardNumber" value={cardDetails.cardNumber} onChange={(event) => handleChange(event, setCardDetails)} placeholder="1234 5678 9012 3456" className={`${inputClassName} mt-1.5`} />
-            </label>
-            <div className="grid grid-cols-2 gap-4">
-              <label className="text-sm font-medium text-gray-700">
-                Expiry
-                <input required autoComplete="cc-exp" name="expiry" value={cardDetails.expiry} onChange={(event) => handleChange(event, setCardDetails)} placeholder="MM/YY" className={`${inputClassName} mt-1.5`} />
-              </label>
-              <label className="text-sm font-medium text-gray-700">
-                CVV
-                <input required inputMode="numeric" autoComplete="cc-csc" name="cvv" value={cardDetails.cvv} onChange={(event) => handleChange(event, setCardDetails)} placeholder="123" className={`${inputClassName} mt-1.5`} />
-              </label>
+          <div className="mt-5">
+            <label htmlFor="promo-code" className="text-sm font-medium text-gray-700">Promo Code</label>
+            <div className="mt-1.5 flex gap-2">
+              <input
+                id="promo-code"
+                value={promoCode}
+                maxLength={50}
+                autoCapitalize="characters"
+                spellCheck={false}
+                disabled={isApplyingPromo || isSubmitting}
+                onChange={(event) => {
+                  setPromoCode(event.target.value);
+                  setCouponQuote(null);
+                  setPromoError('');
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    if (!appliedCoupon) void applyPromo();
+                  }
+                }}
+                className={inputClassName}
+              />
+              <button
+                type="button"
+                disabled={isApplyingPromo || isSubmitting || !promoCode.trim() || Boolean(appliedCoupon)}
+                onClick={() => void applyPromo()}
+                className="rounded-lg border border-blue-200 px-4 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+              >
+                {isApplyingPromo ? 'Applying…' : 'Apply'}
+              </button>
             </div>
+            {promoError && <p role="alert" className="mt-2 text-sm text-red-700">{promoError}</p>}
+            {couponQuote && !appliedCoupon && (
+              <p role="status" className="mt-2 text-sm text-gray-600">Your subtotal changed. Apply the promo code again.</p>
+            )}
+            {promoCode.trim() && (
+              <button
+                type="button"
+                disabled={isApplyingPromo || isSubmitting}
+                onClick={removePromo}
+                className="mt-2 text-sm font-medium text-gray-600 underline hover:text-gray-900"
+              >
+                Remove promo code
+              </button>
+            )}
           </div>
 
           <div className="mt-6 space-y-3 border-t border-gray-200 pt-5 text-sm">
-            <div className="flex justify-between text-gray-600"><span>Subtotal</span><span>${subtotal.toFixed(2)}</span></div>
-            <div className="flex justify-between text-gray-600"><span>Shipping</span><span>{shipping === 0 ? 'Free' : `$${shipping.toFixed(2)}`}</span></div>
-            <div className="flex justify-between border-t border-gray-200 pt-3 text-base font-bold text-gray-900"><span>Total</span><span>${total.toFixed(2)}</span></div>
+            <div className="flex justify-between text-gray-600">
+              <span>Subtotal</span><span>{formatRupees(subtotal)}</span>
+            </div>
+            {appliedCoupon && (
+              <div className="flex justify-between gap-3 font-medium text-green-700">
+                <span>Discount ({appliedCoupon.code})</span>
+                <span>−{formatRupees(appliedCoupon.discount_amount)}</span>
+              </div>
+            )}
+            <div className="flex justify-between text-base font-bold text-gray-900">
+              <span>Total</span><span>{formatRupees(total)}</span>
+            </div>
           </div>
           <button
             type="submit"
-            disabled={isSubmitting || isReserving || !reservationReady}
+            disabled={isSubmitting || isReserving || isApplyingPromo || promoNeedsApplying || !reservationReady}
             className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
           >
             <LockKeyhole className="h-4 w-4" />
-            {isSubmitting ? 'Creating order…' : isReserving ? 'Reserving stock…' : 'Continue to Payment'}
+            {isSubmitting ? 'Placing order…' : isReserving ? 'Reserving stock…' : total === 0 ? 'Place Order' : 'Pay & Place Order'}
           </button>
           <p className="mt-3 text-center text-xs text-gray-500">Your payment information is handled securely.</p>
         </aside>

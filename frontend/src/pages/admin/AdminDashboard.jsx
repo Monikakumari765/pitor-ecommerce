@@ -14,6 +14,7 @@ import {
   Plus,
   Search,
   ShoppingCart,
+  Ticket,
   Users,
   X,
 } from 'lucide-react';
@@ -24,6 +25,8 @@ import {
   restockProduct as requestRestock,
   updateOrderStatus as requestOrderStatus,
 } from '../../services/api';
+import InvoiceDownloadButton from '../../components/InvoiceDownloadButton';
+import AdminCoupons from './AdminCoupons';
 
 const ORDER_STATUSES = [
   'PENDING',
@@ -247,6 +250,7 @@ export default function AdminDashboard({
     { label: 'Inventory', icon: Archive },
     { label: 'Audit Logs', icon: Activity },
     { label: 'Orders', icon: ClipboardList },
+    { label: 'Coupons', icon: Ticket },
   ];
   const showDashboard = activeSection === 'Dashboard';
   const showInventory = activeSection === 'Inventory';
@@ -588,7 +592,7 @@ export default function AdminDashboard({
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-left text-sm">
+                <table className="w-full min-w-[960px] text-left text-sm">
                   <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Order ID</th>
@@ -597,6 +601,7 @@ export default function AdminDashboard({
                       <th className="px-5 py-3 font-semibold">Total Amount</th>
                       <th className="px-5 py-3 font-semibold">Status</th>
                       <th className="px-5 py-3 font-semibold">Order Status</th>
+                      <th className="px-5 py-3 font-semibold">Invoice</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
@@ -621,6 +626,7 @@ export default function AdminDashboard({
                             {ORDER_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
                           </select>
                         </td>
+                        <td className="px-5 py-4"><InvoiceDownloadButton orderID={order.id} /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -629,6 +635,8 @@ export default function AdminDashboard({
             )}
           </section>
         )}
+
+        {activeSection === 'Coupons' && <AdminCoupons />}
 
         {activeSection === 'Audit Logs' && (
           <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">

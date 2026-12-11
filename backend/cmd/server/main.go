@@ -82,7 +82,22 @@ func run() error {
 	handlers.NewAuthHandlers(pool).RegisterRoutes(router)
 	eventBroker := services.NewEventBroker()
 	handlers.NewAPIHandlers(pool, eventBroker).RegisterRoutes(router)
-	handlers.NewWebhookHandlers(pool, os.Getenv("WEBHOOK_SECRET"), eventBroker).RegisterRoutes(router)
+	handlers.NewCouponHandlers(pool).RegisterRoutes(router)
+	webhookHandlers := handlers.NewWebhookHandlers(pool, os.Getenv("WEBHOOK_SECRET"), eventBroker)
+	webhookHandlers.RegisterRoutes(router)
+	razorpayHandlers, err := handlers.NewRazorpayHandlers(pool, handlers.RazorpayConfig{
+		Mode:      os.Getenv("PAYMENT_MODE"),
+		KeyID:     os.Getenv("RAZORPAY_KEY_ID"),
+		KeySecret: os.Getenv("RAZORPAY_KEY_SECRET"),
+	}, eventBroker)
+	if err != nil {
+		return fmt.Errorf("configure Razorpay payments: %w", err)
+	}
+	log.Printf("Razorpay payment mode: %s", razorpayHandlers.Mode())
+	razorpayHandlers.RegisterRoutes(router)
+	if razorpayHandlers.Mode() == "mock" {
+		webhookHandlers.RegisterSimulationRoute(router)
+	}
 	handlers.NewSSEHandler(eventBroker).RegisterRoutes(router)
 
 	port := os.Getenv("PORT")

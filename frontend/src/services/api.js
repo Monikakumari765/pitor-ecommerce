@@ -59,8 +59,28 @@ export async function fetchMyOrders() {
   return data;
 }
 
+export async function fetchOrderInvoice(orderID) {
+  const { data } = await api.get(`/orders/${orderID}/invoice`, { responseType: 'blob' });
+  return data;
+}
+
 export async function cancelMyOrder(orderId) {
   const { data } = await api.post(`/orders/${orderId}/cancel`);
+  return data;
+}
+
+export async function validateCoupon(code, subtotal) {
+  const { data } = await api.post('/coupons/validate', { code, subtotal });
+  return data;
+}
+
+export async function fetchCoupons() {
+  const { data } = await api.get('/admin/coupons');
+  return data;
+}
+
+export async function createCoupon(payload) {
+  const { data } = await api.post('/admin/coupons', payload);
   return data;
 }
 
@@ -83,6 +103,26 @@ export async function simulatePayment(orderId, eventType) {
   const { data } = await api.post(`/orders/${orderId}/simulate-payment`, {
     event_type: eventType,
   });
+  return data;
+}
+
+export async function createRazorpayOrder(orderId, idempotencyKey) {
+  const { data } = await api.post('/payments/razorpay/create-order', { order_id: orderId }, {
+    headers: { 'Idempotency-Key': idempotencyKey },
+  });
+  return data;
+}
+
+export async function authorizeMockRazorpayPayment(razorpayOrderId, status) {
+  const { data } = await api.post('/payments/razorpay/mock-authorize', {
+    razorpay_order_id: razorpayOrderId,
+    status,
+  });
+  return data;
+}
+
+export async function verifyRazorpayPayment(payment) {
+  const { data } = await api.post('/payments/razorpay/verify', payment);
   return data;
 }
 

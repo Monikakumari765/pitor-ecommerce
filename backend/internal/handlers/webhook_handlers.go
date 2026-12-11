@@ -39,9 +39,11 @@ func NewWebhookHandlers(pool *pgxpool.Pool, secret string, brokers ...*services.
 }
 
 func (handlers *WebhookHandlers) RegisterRoutes(router gin.IRouter) {
-	api := router.Group("/api")
-	api.POST("/webhooks/payment", handlers.HandlePaymentWebhook)
-	api.POST("/orders/:id/simulate-payment", handlers.SimulatePayment)
+	router.POST("/api/webhooks/payment", handlers.HandlePaymentWebhook)
+}
+
+func (handlers *WebhookHandlers) RegisterSimulationRoute(router gin.IRouter) {
+	router.POST("/api/orders/:id/simulate-payment", handlers.SimulatePayment)
 }
 
 func (handlers *WebhookHandlers) HandlePaymentWebhook(c *gin.Context) {

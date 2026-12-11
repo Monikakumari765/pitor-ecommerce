@@ -52,6 +52,33 @@ func (service *PaymentWebhookService) ProcessPaymentEvent(
 	ctx context.Context,
 	event PaymentWebhookEvent,
 ) (PaymentWebhookResult, error) {
+	return service.processPaymentEvent(ctx, event, "")
+}
+
+func (service *PaymentWebhookService) ProcessMockRazorpayFailure(
+	ctx context.Context,
+	razorpayOrderID, paymentID string,
+) (PaymentWebhookResult, error) {
+	var orderID int
+	err := service.pool.QueryRow(ctx,
+		`SELECT id FROM orders WHERE razorpay_order_id = $1`, razorpayOrderID,
+	).Scan(&orderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PaymentWebhookResult{}, ErrPaymentOrderNotFound
+	}
+	if err != nil {
+		return PaymentWebhookResult{}, fmt.Errorf("load mock Razorpay order: %w", err)
+	}
+	return service.processPaymentEvent(ctx, PaymentWebhookEvent{
+		EventID: paymentID, OrderID: orderID, EventType: PaymentFailed,
+	}, razorpayOrderID)
+}
+
+func (service *PaymentWebhookService) processPaymentEvent(
+	ctx context.Context,
+	event PaymentWebhookEvent,
+	razorpayOrderID string,
+) (PaymentWebhookResult, error) {
 	event.EventID = strings.TrimSpace(event.EventID)
 	if event.EventID == "" || len(event.EventID) > 100 || event.OrderID <= 0 ||
 		event.EventType != PaymentSucceeded && event.EventType != PaymentFailed {
@@ -83,13 +110,17 @@ func (service *PaymentWebhookService) ProcessPaymentEvent(
 		}, nil
 	}
 
-	var orderStatus string
+	var orderStatus, storedRazorpayOrderID string
 	if err := tx.QueryRow(ctx,
-		`SELECT status FROM orders WHERE id = $1 FOR UPDATE`, event.OrderID,
-	).Scan(&orderStatus); errors.Is(err, pgx.ErrNoRows) {
+		`SELECT status, COALESCE(razorpay_order_id, '') FROM orders WHERE id = $1 FOR UPDATE`, event.OrderID,
+	).Scan(&orderStatus, &storedRazorpayOrderID); errors.Is(err, pgx.ErrNoRows) {
 		return PaymentWebhookResult{}, ErrPaymentOrderNotFound
 	} else if err != nil {
 		return PaymentWebhookResult{}, fmt.Errorf("lock payment order %d: %w", event.OrderID, err)
+	}
+
+	if storedRazorpayOrderID != razorpayOrderID {
+		return PaymentWebhookResult{}, ErrPaymentTransition
 	}
 
 	targetStatus := "PAID"

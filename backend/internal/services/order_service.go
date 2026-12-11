@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ type CreateOrderInput struct {
 	IdempotencyKey  string
 	ReservationID   string
 	ReservationIDs  []string
+	CouponCode      string
 	CustomerName    string
 	CustomerEmail   string
 	ShippingAddress string
@@ -52,15 +54,18 @@ type OrderItem struct {
 }
 
 type Order struct {
-	ID              int         `json:"id"`
-	IdempotencyKey  string      `json:"idempotency_key"`
-	CustomerName    string      `json:"customer_name"`
-	CustomerEmail   string      `json:"customer_email"`
-	ShippingAddress string      `json:"shipping_address"`
-	TotalAmount     float64     `json:"total_amount"`
-	Status          string      `json:"status"`
-	CreatedAt       time.Time   `json:"created_at"`
-	Items           []OrderItem `json:"items"`
+	ID                int         `json:"id"`
+	IdempotencyKey    string      `json:"idempotency_key,omitempty"`
+	CustomerName      string      `json:"customer_name"`
+	CustomerEmail     string      `json:"customer_email"`
+	ShippingAddress   string      `json:"shipping_address"`
+	TotalAmount       float64     `json:"total_amount"`
+	CouponCode        string      `json:"coupon_code,omitempty"`
+	DiscountAmount    float64     `json:"discount_amount"`
+	Status            string      `json:"status"`
+	CreatedAt         time.Time   `json:"created_at"`
+	Items             []OrderItem `json:"items"`
+	RazorpayPaymentID string      `json:"-"`
 }
 
 func NewOrderService(pool *pgxpool.Pool, brokers ...*EventBroker) *OrderService {
@@ -124,7 +129,7 @@ func (service *OrderService) CreateOrder(
 	}
 	quantities := make(map[int]int, len(input.Items))
 	for _, item := range input.Items {
-		if item.ProductID <= 0 || item.Quantity <= 0 {
+		if item.ProductID <= 0 || item.Quantity <= 0 || item.Quantity > math.MaxInt32-quantities[item.ProductID] {
 			return Order{}, false, ErrInvalidOrder
 		}
 		quantities[item.ProductID] += item.Quantity
@@ -199,12 +204,12 @@ func (service *OrderService) CreateOrder(
 	}
 
 	type lockedProduct struct {
-		price    float64
-		quantity int
+		pricePaise int64
+		quantity   int
 	}
 	lockedProducts := make([]lockedProduct, 0, len(productIDs))
 	stockAfterOrder := make(map[int]int, len(productIDs))
-	var totalAmount float64
+	var subtotalPaise int64
 	for _, productID := range productIDs {
 		var availableStock, reservedStock int
 		err := tx.QueryRow(
@@ -228,12 +233,12 @@ func (service *OrderService) CreateOrder(
 			return Order{}, false, fmt.Errorf("%w: product %d", ErrOutOfStock, productID)
 		}
 
-		var price float64
+		var pricePaise int64
 		if err := tx.QueryRow(
 			ctx,
-			`SELECT price FROM products WHERE id = $1`,
+			`SELECT (price * 100)::bigint FROM products WHERE id = $1`,
 			productID,
-		).Scan(&price); err != nil {
+		).Scan(&pricePaise); err != nil {
 			return Order{}, false, fmt.Errorf("load product %d: %w", productID, err)
 		}
 		if len(reservationIDs) > 0 {
@@ -279,23 +284,50 @@ func (service *OrderService) CreateOrder(
 		}
 
 		lockedProducts = append(lockedProducts, lockedProduct{
-			price:    price,
-			quantity: quantity,
+			pricePaise: pricePaise,
+			quantity:   quantity,
 		})
-		totalAmount += price * float64(quantity)
+		if pricePaise > (maxAmountPaise-subtotalPaise)/int64(quantity) {
+			return Order{}, false, ErrInvalidOrder
+		}
+		subtotalPaise += pricePaise * int64(quantity)
+	}
+
+	var discountPaise int64
+	orderStatus := "PENDING"
+	couponCode := normalizeCouponCode(input.CouponCode)
+	if couponCode != "" {
+		coupon, err := loadCoupon(ctx, tx, couponCode, true)
+		if err != nil {
+			return Order{}, false, err
+		}
+		discountPaise, err = coupon.discount(subtotalPaise)
+		if err != nil {
+			return Order{}, false, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE coupons SET used_count = used_count + 1 WHERE id = $1`, coupon.ID); err != nil {
+			return Order{}, false, fmt.Errorf("record promo code redemption: %w", err)
+		}
+		if subtotalPaise == discountPaise {
+			orderStatus = "PAID"
+		}
 	}
 
 	var orderID int
 	if err := tx.QueryRow(
 		ctx,
-		`INSERT INTO orders (idempotency_key, customer_name, customer_email, shipping_address, total_amount)
-		 VALUES ($1, $2, $3, $4, $5)
+		`INSERT INTO orders (idempotency_key, customer_name, customer_email, shipping_address, total_amount,
+		                     coupon_code, discount_amount, status)
+		 VALUES ($1, $2, $3, $4, $5::bigint / 100.0, NULLIF($6, ''), $7::bigint / 100.0, $8)
 		 RETURNING id`,
 		input.IdempotencyKey,
 		input.CustomerName,
 		input.CustomerEmail,
 		input.ShippingAddress,
-		totalAmount,
+		subtotalPaise-discountPaise,
+		couponCode,
+		discountPaise,
+		orderStatus,
 	).Scan(&orderID); err != nil {
 		var pgError *pgconn.PgError
 		if errors.As(err, &pgError) && pgError.Code == "23505" {
@@ -309,11 +341,11 @@ func (service *OrderService) CreateOrder(
 		product := lockedProducts[index]
 		if _, err := tx.Exec(
 			ctx,
-			`INSERT INTO order_items (order_id, product_id, quantity, unit_price) VALUES ($1, $2, $3, $4)`,
+			`INSERT INTO order_items (order_id, product_id, quantity, unit_price) VALUES ($1, $2, $3, $4::bigint / 100.0)`,
 			orderID,
 			productID,
 			product.quantity,
-			product.price,
+			product.pricePaise,
 		); err != nil {
 			return Order{}, false, fmt.Errorf("insert order item for product %d: %w", productID, err)
 		}
@@ -358,6 +390,10 @@ func (service *OrderService) loadDuplicateOrder(
 	return order, false, nil
 }
 
+func (service *OrderService) GetOrderByID(ctx context.Context, orderID int) (Order, error) {
+	return getOrderByID(ctx, service.pool, orderID)
+}
+
 func (service *OrderService) GetOrderByIdempotencyKey(
 	ctx context.Context,
 	idempotencyKey string,
@@ -368,8 +404,8 @@ func (service *OrderService) GetOrderByIdempotencyKey(
 func (service *OrderService) ListOrders(ctx context.Context) ([]Order, error) {
 	rows, err := service.pool.Query(
 		ctx,
-		`SELECT id, idempotency_key, customer_name, customer_email, shipping_address,
-		        total_amount, status, created_at
+		`SELECT id, customer_name, customer_email, shipping_address,
+		        total_amount, status, created_at, COALESCE(coupon_code, ''), discount_amount
 		 FROM orders
 		 ORDER BY created_at DESC, id DESC`,
 	)
@@ -383,13 +419,14 @@ func (service *OrderService) ListOrders(ctx context.Context) ([]Order, error) {
 		var order Order
 		if err := rows.Scan(
 			&order.ID,
-			&order.IdempotencyKey,
 			&order.CustomerName,
 			&order.CustomerEmail,
 			&order.ShippingAddress,
 			&order.TotalAmount,
 			&order.Status,
 			&order.CreatedAt,
+			&order.CouponCode,
+			&order.DiscountAmount,
 		); err != nil {
 			return nil, fmt.Errorf("scan order: %w", err)
 		}
@@ -411,7 +448,7 @@ func (service *OrderService) ListOrders(ctx context.Context) ([]Order, error) {
 func (service *OrderService) ListCustomerOrders(ctx context.Context, customerEmail string) ([]Order, error) {
 	rows, err := service.pool.Query(ctx,
 		`SELECT o.id, o.idempotency_key, o.customer_name, o.customer_email,
-		        o.shipping_address, o.total_amount, o.status, o.created_at,
+		        o.shipping_address, o.total_amount, o.status, o.created_at, COALESCE(o.coupon_code, ''), o.discount_amount,
 		        oi.product_id, p.name, p.sku, p.image_url, oi.quantity, oi.unit_price
 		 FROM orders AS o
 		 JOIN order_items AS oi ON oi.order_id = o.id
@@ -432,6 +469,8 @@ func (service *OrderService) ListCustomerOrders(ctx context.Context, customerEma
 		if err := rows.Scan(
 			&order.ID, &order.IdempotencyKey, &order.CustomerName, &order.CustomerEmail,
 			&order.ShippingAddress, &order.TotalAmount, &order.Status, &order.CreatedAt,
+			&order.CouponCode,
+			&order.DiscountAmount,
 			&item.ProductID, &item.ProductName, &item.SKU, &item.ImageURL, &item.Quantity, &item.UnitPrice,
 		); err != nil {
 			return nil, fmt.Errorf("scan customer order: %w", err)
@@ -672,7 +711,8 @@ func getOrderByID(
 	if err := queryer.QueryRow(
 		ctx,
 		`SELECT id, idempotency_key, customer_name, customer_email, shipping_address,
-		        total_amount, status, created_at
+		        total_amount, status, created_at, COALESCE(coupon_code, ''), discount_amount,
+		        COALESCE(razorpay_payment_id, '')
 		 FROM orders WHERE id = $1`,
 		orderID,
 	).Scan(
@@ -684,6 +724,9 @@ func getOrderByID(
 		&order.TotalAmount,
 		&order.Status,
 		&order.CreatedAt,
+		&order.CouponCode,
+		&order.DiscountAmount,
+		&order.RazorpayPaymentID,
 	); err != nil {
 		return Order{}, err
 	}

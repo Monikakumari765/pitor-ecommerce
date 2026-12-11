@@ -84,7 +84,9 @@ func runMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 	for _, migration := range []string{
 		"001_init_schema.sql",
 		"002_reservations.sql",
+		"003_coupons.sql",
 		"003_processed_webhooks.sql",
+		"004_razorpay_payments.sql",
 	} {
 		if err := runMigration(ctx, pool, migration); err != nil {
 			return err

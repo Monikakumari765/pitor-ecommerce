@@ -20,7 +20,8 @@ The browser app is served by Vite during development. The Go API serves `/api` r
 - **Pessimistic row-level locking:** checkout reads each inventory row with `SELECT ... FOR UPDATE`. Competing transactions wait for the lock, then check the latest stock value before deducting it. This prevents race conditions and overselling.
 - **Header-based idempotency:** `POST /api/orders` requires an `Idempotency-Key` header. A PostgreSQL advisory transaction lock serializes simultaneous requests with the same key, and the unique order key ensures retries return the original order without another stock deduction.
 - **TTL inventory reservations:** checkout reserves inventory for ten minutes. A Go background reaper goroutine runs every 30 seconds, claims expired `ACTIVE` rows with `FOR UPDATE SKIP LOCKED`, and atomically restores stock and records the expiry audit event. Order creation confirms an active reservation without deducting available stock a second time.
-- **Asynchronous HMAC-SHA256 payment webhooks:** checkout creates orders in `PENDING`. `POST /api/webhooks/payment` verifies the raw request body with HMAC-SHA256 and constant-time signature comparison before processing `payment.succeeded` or `payment.failed`. Processed event IDs make provider retries idempotent; the simulator signs and sends the same flow for local checkout testing.
+- **Razorpay checkout with mock/live modes:** checkout creates a `PENDING` order, then creates a Razorpay order in mock mode or through Razorpay's Orders API in live mode. Mock checkout provides UPI/QR, card, and netbanking paths with signed payment verification; adding non-placeholder Razorpay keys automatically selects live mode.
+- **Asynchronous HMAC-SHA256 payment webhooks:** `POST /api/webhooks/payment` verifies the raw request body with HMAC-SHA256 and constant-time signature comparison before processing `payment.succeeded` or `payment.failed`. Processed event IDs make provider retries idempotent.
 - **Order lifecycle state machine:** normal progression is `PENDING` → `PAID` → `PACKED` → `SHIPPED` → `DELIVERED`. A failed payment cancels a pending order and restores stock atomically; `CANCELLED` is terminal.
 - **Real-time admin Server-Sent Events:** `GET /api/admin/stream` streams order, order-status, and low-stock events to authenticated admin clients. Low-stock alerts are published when available inventory falls below five units.
 - **Append-only inventory audit ledger:** order deductions, reservations, expirations, restocks, payment confirmations, and inventory restorations write rows to `inventory_audit_logs` in the same transaction as the corresponding change. Application APIs provide no update or delete operation for audit entries.
@@ -78,6 +79,8 @@ Requirements: Go 1.23+, Node.js with npm, and PostgreSQL.
 
 2. Configure the Go API. Copy `backend/.env.example` to `backend/.env` and set either `DATABASE_URL` or all five `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` values. The integration tests specifically require `DB_NAME=pitor_db` (or a `DATABASE_URL` whose database is `pitor_db`). The API defaults to port `8080`.
 
+   Checkout uses the included mock credentials by default. Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` to a real Razorpay key pair and restart the backend to switch to hosted checkout automatically. A Razorpay test key pair opens the provider’s test checkout. For live keys, configure automatic capture in the Razorpay Dashboard.
+
 3. Initialize the schema and seed catalog data:
 
    ```sh
@@ -124,7 +127,10 @@ All routes are prefixed with `/api`. Request and response bodies use JSON.
 | `POST` | `/orders` | Create an order | Requires `Idempotency-Key` (1–100 chars); body shown below | `201` new order; `200` replay |
 | `GET` | `/my-orders` | List orders for the authenticated account email | Requires a bearer token | `200` order array with product name, SKU, and image |
 | `POST` | `/orders/{id}/cancel` | Cancel the authenticated customer's order | Requires a bearer token; only `PENDING` and `PAID` orders can be cancelled | `200` cancelled order; inventory is restored |
-| `POST` | `/orders/{id}/simulate-payment` | Simulate a payment outcome for a pending order | `{"event_type":"payment.succeeded"}` or `{"event_type":"payment.failed"}` | `200` payment event result and order status |
+| `POST` | `/orders/{id}/simulate-payment` | Simulate a legacy payment outcome in mock mode | `{"event_type":"payment.succeeded"}` or `{"event_type":"payment.failed"}` | `200` payment event result and order status |
+| `POST` | `/payments/razorpay/create-order` | Create or reuse a Razorpay payment order for a pending Pitor order | `{"order_id":123}` and the same `Idempotency-Key` header used to create the Pitor order | `200` Razorpay order ID, amount in paise, key ID, and mode |
+| `POST` | `/payments/razorpay/mock-authorize` | Authorize a mock payment or cancel it and restore stock | Mock mode only; `{"razorpay_order_id":"order_mock_...","status":"success"}` or `"failed"` | `200` mock payment ID, Razorpay-compatible signature, and order status |
+| `POST` | `/payments/razorpay/verify` | Verify a Razorpay signature, confirm capture in live mode, and atomically mark the order paid | `order_id`, `razorpay_order_id`, `razorpay_payment_id`, and `razorpay_signature` | `200` verified order status and payment ID |
 | `POST` | `/webhooks/payment` | Process a signed payment event | `X-Pitor-Signature` is the lowercase hex HMAC-SHA256 of the exact raw JSON body, keyed with `WEBHOOK_SECRET` | `200` processed or duplicate event result |
 | `POST` | `/admin/stream-ticket` | Create a one-time ticket for the admin event stream | Requires an `ADMIN` bearer token | `200` short-lived ticket |
 | `GET` | `/admin/stream` | Receive live admin events over SSE | Requires a valid one-time `ticket` query parameter | `text/event-stream` |
@@ -151,7 +157,7 @@ Idempotency-Key: checkout-unique-client-token
 
 Order status updates accept `PENDING` → `PAID` → `PACKED` → `SHIPPED` → `DELIVERED`, or `CANCELLED` from any state before delivery. Invalid transitions return `409`. A checkout without enough stock also returns `409`; invalid request data returns `400`, and missing products or orders return `404`.
 
-The simulator sends a signed webhook internally and accepts only `payment.succeeded` or `payment.failed`. Real webhook providers must sign the exact request bytes with the configured `WEBHOOK_SECRET`; invalid signatures return `401`.
+The legacy simulator accepts `payment.succeeded` and `payment.failed` for orders without a Razorpay order ID. The legacy webhook validates `X-Pitor-Signature` against the exact request body with `WEBHOOK_SECRET`. Razorpay Checkout uses the Razorpay verification endpoint.
 
 The admin dashboard obtains a short-lived, single-use stream ticket and then subscribes with `EventSource`. New orders, order status changes, and low-stock threshold events refresh the live dashboard; low-stock events also display a banner.
 

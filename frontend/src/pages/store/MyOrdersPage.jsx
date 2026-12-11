@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Package, XCircle } from 'lucide-react';
+import InvoiceDownloadButton from '../../components/InvoiceDownloadButton';
 import { cancelMyOrder, fetchMyOrders } from '../../services/api';
 
 const orderSteps = ['PENDING', 'PAID', 'PACKED', 'SHIPPED', 'DELIVERED'];
@@ -161,8 +162,9 @@ export default function MyOrdersPage({ refreshData }) {
                   ))}
                 </ul>
 
-                {canCancel && (
-                  <div className="mt-4 flex justify-end border-t border-gray-100 pt-4">
+                <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-gray-100 pt-4">
+                  <InvoiceDownloadButton orderID={order.id} />
+                  {canCancel && (
                     <button
                       type="button"
                       disabled={cancellingOrderID === order.id}
@@ -171,8 +173,8 @@ export default function MyOrdersPage({ refreshData }) {
                     >
                       {cancellingOrderID === order.id ? 'Cancelling…' : 'Cancel Order'}
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </article>
             );
           })}
