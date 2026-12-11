@@ -1,0 +1,8 @@
+{
+  "files.associations": {
+    "*.sql": "postgres"
+  },
+  "mssql.enableSqlAuthenticationProvider": false,
+  "mssql.intelliSense.enableIntelliSense": false,
+  "mssql.intelliSense.enableErrorChecking": false
+}
