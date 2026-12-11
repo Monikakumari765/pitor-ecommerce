@@ -27,3 +27,26 @@ func TestIsAllowedTransition(t *testing.T) {
 		})
 	}
 }
+
+func TestIsCustomerCancellable(t *testing.T) {
+	tests := []struct {
+		status string
+		want   bool
+	}{
+		{status: "PENDING", want: true},
+		{status: "PAID", want: true},
+		{status: "PACKED", want: false},
+		{status: "SHIPPED", want: false},
+		{status: "DELIVERED", want: false},
+		{status: "CANCELLED", want: false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.status, func(t *testing.T) {
+			if got := isCustomerCancellable(test.status); got != test.want {
+				t.Fatalf("isCustomerCancellable(%q) = %t, want %t",
+					test.status, got, test.want)
+			}
+		})
+	}
+}

@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -16,19 +19,36 @@ import (
 	"github.com/joho/godotenv"
 	"pitor/backend/internal/config"
 	"pitor/backend/internal/handlers"
+	"pitor/backend/internal/services"
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	if err := loadEnvironment(); err != nil {
-		log.Fatalf("load environment: %v", err)
+		return fmt.Errorf("load environment: %w", err)
 	}
 
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	pool, err := config.ConnectDB(ctx)
 	if err != nil {
-		log.Fatalf("initialize database: %v", err)
+		return fmt.Errorf("initialize database: %w", err)
 	}
 	defer pool.Close()
+	reaperDone := make(chan struct{})
+	go func() {
+		defer close(reaperDone)
+		services.StartReservationReaper(ctx, pool)
+	}()
+	defer func() {
+		stop()
+		<-reaperDone
+	}()
 
 	router := gin.Default()
 	router.Use(cors.New(cors.Config{
@@ -60,15 +80,35 @@ func main() {
 	})
 
 	handlers.NewAuthHandlers(pool).RegisterRoutes(router)
-	handlers.NewAPIHandlers(pool).RegisterRoutes(router)
+	eventBroker := services.NewEventBroker()
+	handlers.NewAPIHandlers(pool, eventBroker).RegisterRoutes(router)
+	handlers.NewWebhookHandlers(pool, os.Getenv("WEBHOOK_SECRET"), eventBroker).RegisterRoutes(router)
+	handlers.NewSSEHandler(eventBroker).RegisterRoutes(router)
 
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
-	if err := router.Run(":" + port); err != nil {
-		log.Fatalf("start HTTP server: %v", err)
+	server := &http.Server{Addr: ":" + port, Handler: router}
+	serverErrors := make(chan error, 1)
+	go func() {
+		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			serverErrors <- err
+		}
+	}()
+
+	select {
+	case <-ctx.Done():
+	case err := <-serverErrors:
+		return fmt.Errorf("start HTTP server: %w", err)
 	}
+
+	shutdownContext, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdownContext); err != nil {
+		return fmt.Errorf("shut down HTTP server: %w", err)
+	}
+	return nil
 }
 
 func allowedOrigins() []string {

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Search, ShoppingCart, User, LayoutDashboard, LogOut } from 'lucide-react';
+import { Search, ShoppingCart, User, LayoutDashboard, LogOut, Package } from 'lucide-react';
 
 export default function Navbar({
   cartCount = 0,
@@ -46,6 +46,10 @@ export default function Navbar({
           </Link>
           {authUser ? (
             <div className="flex items-center gap-3">
+              <Link to="/orders" className="flex items-center gap-1.5 hover:text-blue-600">
+                <Package className="w-4 h-4" />
+                <span>My Orders</span>
+              </Link>
               <span className="hidden sm:inline text-gray-600">{authUser.name}</span>
               <button
                 type="button"

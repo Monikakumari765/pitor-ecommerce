@@ -81,17 +81,26 @@ func buildPoolConfig() (*pgxpool.Config, error) {
 }
 
 func runMigrations(ctx context.Context, pool *pgxpool.Pool) error {
+	for _, migration := range []string{
+		"001_init_schema.sql",
+		"002_reservations.sql",
+		"003_processed_webhooks.sql",
+	} {
+		if err := runMigration(ctx, pool, migration); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func runMigration(ctx context.Context, pool *pgxpool.Pool, migration string) error {
 	migrationPaths := []string{
-		filepath.Join("migrations", "001_init_schema.sql"),
-		filepath.Join("backend", "migrations", "001_init_schema.sql"),
+		filepath.Join("migrations", migration),
+		filepath.Join("backend", "migrations", migration),
 	}
 	if _, currentFile, _, ok := runtime.Caller(0); ok {
 		migrationPaths = append(migrationPaths, filepath.Join(
-			filepath.Dir(currentFile),
-			"..",
-			"..",
-			"migrations",
-			"001_init_schema.sql",
+			filepath.Dir(currentFile), "..", "..", "migrations", migration,
 		))
 	}
 
@@ -114,7 +123,7 @@ func runMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 
 	tx, err := pool.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("begin database migration: %w", err)
+		return fmt.Errorf("begin database migration %s: %w", migration, err)
 	}
 	defer tx.Rollback(context.Background())
 
@@ -124,13 +133,12 @@ func runMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 			continue
 		}
 		if _, err := tx.Exec(ctx, statement); err != nil {
-			return fmt.Errorf("run database migration statement: %w", err)
+			return fmt.Errorf("run database migration %s: %w", migration, err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit database migration: %w", err)
+		return fmt.Errorf("commit database migration %s: %w", migration, err)
 	}
-
 	return nil
 }
 

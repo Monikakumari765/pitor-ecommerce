@@ -19,8 +19,10 @@ The browser app is served by Vite during development. The Go API serves `/api` r
 
 - **Pessimistic row-level locking:** checkout reads each inventory row with `SELECT ... FOR UPDATE`. Competing transactions wait for the lock, then check the latest stock value before deducting it. This prevents race conditions and overselling.
 - **Header-based idempotency:** `POST /api/orders` requires an `Idempotency-Key` header. A PostgreSQL advisory transaction lock serializes simultaneous requests with the same key, and the unique order key ensures retries return the original order without another stock deduction.
-- **Order lifecycle state machine:** normal progression is `PENDING` → `PAID` → `PACKED` → `SHIPPED` → `DELIVERED`. An order can be cancelled before delivery; `CANCELLED` is terminal. Cancellation restores its item quantities in the same transaction as the status update.
-- **Inventory audit history:** every order deduction, restock, and cancellation restoration writes a row to `inventory_audit_logs` in the same transaction as the inventory change.
+- **Time-limited stock holds:** checkout reserves inventory for ten minutes. A background worker releases expired holds every 30 seconds, and order creation confirms the active reservation without deducting available stock a second time.
+- **Asynchronous payment processing:** checkout creates orders in `PENDING`. Signed `payment.succeeded` and `payment.failed` webhooks transition orders, and processed event IDs make provider retries idempotent. The payment simulator signs and sends the same event flow for local checkout testing.
+- **Order lifecycle state machine:** normal progression is `PENDING` → `PAID` → `PACKED` → `SHIPPED` → `DELIVERED`. A failed payment cancels a pending order and restores stock atomically; `CANCELLED` is terminal.
+- **Inventory audit history:** order deductions, restocks, payment confirmations, and inventory restorations write rows to `inventory_audit_logs` in the same transaction as the corresponding order or inventory change.
 - **ACID boundaries:** an order, its items, stock deductions, and deduction audit rows commit together. A failure before commit rolls back the complete checkout.
 - **JWT authentication and role checks:** account registration and login return signed bearer tokens. Inventory restocking and order status changes require a valid `ADMIN` token; product browsing and guest checkout remain public.
 
@@ -59,7 +61,7 @@ The repository includes a Render Blueprint in [`render.yaml`](render.yaml). Rend
 ### Alternative: Neon + Railway
 
 1. Create a PostgreSQL database in Neon and copy its pooled or direct connection URL. Keep the required `pitor_db` database name, or update the integration-test-specific configuration if using another database locally. Neon URLs commonly require `sslmode=require`.
-2. Create a Railway service from this repository and set its root directory to `backend` so Railway builds `backend/Dockerfile` with the backend as its Docker context. Configure `DATABASE_URL` with the Neon URL, `JWT_SECRET` with a long random value, `ALLOWED_ORIGINS` with the eventual Vercel origin, and `PORT` to the port Railway assigns (or `8080` if configured).
+2. Create a Railway service from this repository and set its root directory to `backend` so Railway builds `backend/Dockerfile` with the backend as its Docker context. Configure `DATABASE_URL` with the Neon URL, `JWT_SECRET` and `WEBHOOK_SECRET` with long random values, `ALLOWED_ORIGINS` with the eventual Vercel origin, and `PORT` to the port Railway assigns (or `8080` if configured).
 3. Deploy the service and use its public URL for the same health check and Vercel `VITE_API_URL` setting described above. Once Vercel assigns the frontend domain, update `ALLOWED_ORIGINS` in Railway and redeploy.
 
 ## Local Setup
@@ -113,10 +115,19 @@ All routes are prefixed with `/api`. Request and response bodies use JSON.
 | --- | --- | --- | --- | --- |
 | `POST` | `/auth/register` | Create a customer account | `{"name":"Avery Customer","email":"avery@example.com","password":"example-password"}` | `201` token and user |
 | `POST` | `/auth/login` | Sign in | `{"email":"avery@example.com","password":"example-password"}` | `200` token and user |
-| `GET` | `/products` | List products and current inventory | No body | `200` product array |
+| `GET` | `/products` | List/filter products and current inventory | Optional `search`, `category`, `in_stock=true`, and `sort=price_asc|price_desc|stock_asc` query parameters | `200` filtered product array |
+| `POST` | `/reservations` | Hold cart inventory for ten minutes | `{"customer_email":"avery@example.com","items":[{"product_id":1,"quantity":1}]}` | `201` reservation ID(s) and expiration |
 | `POST` | `/inventory/{productId}/restock` | Add available stock | Requires an `ADMIN` bearer token; `{"quantity": 10}` | `200` updated inventory |
 | `GET` | `/orders` | List orders with their items | No body | `200` order array |
 | `POST` | `/orders` | Create an order | Requires `Idempotency-Key` (1–100 chars); body shown below | `201` new order; `200` replay |
+| `GET` | `/my-orders` | List orders for the authenticated account email | Requires a bearer token | `200` order array with product name, SKU, and image |
+| `POST` | `/orders/{id}/cancel` | Cancel the authenticated customer's order | Requires a bearer token; only `PENDING` and `PAID` orders can be cancelled | `200` cancelled order; inventory is restored |
+| `POST` | `/orders/{id}/simulate-payment` | Simulate a payment outcome for a pending order | `{"event_type":"payment.succeeded"}` or `{"event_type":"payment.failed"}` | `200` payment event result and order status |
+| `POST` | `/webhooks/payment` | Process a signed payment event | `X-Pitor-Signature` is the lowercase hex HMAC-SHA256 of the exact raw JSON body, keyed with `WEBHOOK_SECRET` | `200` processed or duplicate event result |
+| `POST` | `/admin/stream-ticket` | Create a one-time ticket for the admin event stream | Requires an `ADMIN` bearer token | `200` short-lived ticket |
+| `GET` | `/admin/stream` | Receive live admin events over SSE | Requires a valid one-time `ticket` query parameter | `text/event-stream` |
+| `GET` | `/admin/audit-logs` | List the latest inventory changes with product names and SKUs | Requires an `ADMIN` bearer token | `200` audit log array (up to 100 entries) |
+| `POST` | `/admin/products` | Create a product, initialize inventory, and record its starting stock | Requires an `ADMIN` bearer token; fields: `sku`, `name`, `category`, `price`, `image_url`, `initial_stock` | `201` created product |
 | `PATCH` | `/orders/{id}/status` | Advance or cancel an order | Requires an `ADMIN` bearer token; `{"status": "PAID"}` | `200` updated order |
 
 Send admin credentials on protected requests as `Authorization: Bearer <token>`. The login and registration response contains `token` and `user` fields.
@@ -137,6 +148,14 @@ Idempotency-Key: checkout-unique-client-token
 ```
 
 Order status updates accept `PENDING` → `PAID` → `PACKED` → `SHIPPED` → `DELIVERED`, or `CANCELLED` from any state before delivery. Invalid transitions return `409`. A checkout without enough stock also returns `409`; invalid request data returns `400`, and missing products or orders return `404`.
+
+The simulator sends a signed webhook internally and accepts only `payment.succeeded` or `payment.failed`. Real webhook providers must sign the exact request bytes with the configured `WEBHOOK_SECRET`; invalid signatures return `401`.
+
+The admin dashboard obtains a short-lived, single-use stream ticket and then subscribes with `EventSource`. New orders, order status changes, and low-stock threshold events refresh the live dashboard; low-stock events also display a banner.
+
+The admin inventory area includes product creation and the audit ledger. The Orders tab filters by status and exports the currently filtered orders to `pitor-orders-report.csv`.
+
+The customer order-history route scopes results to the email address on the authenticated account. Customer cancellation is atomic with stock restoration and is rejected with `409` once fulfillment has advanced beyond `PAID`.
 
 ## Repository Layout
 

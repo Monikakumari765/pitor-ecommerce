@@ -6,20 +6,24 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/mail"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"pitor/backend/internal/middleware"
 	"pitor/backend/internal/services"
 )
 
 type APIHandlers struct {
-	pool         *pgxpool.Pool
-	orderService *services.OrderService
+	pool               *pgxpool.Pool
+	orderService       *services.OrderService
+	reservationService *services.ReservationService
 }
 
 type Product struct {
@@ -41,7 +45,17 @@ type CreateOrderRequest struct {
 	CustomerName    string          `json:"customer_name"`
 	CustomerEmail   string          `json:"customer_email"`
 	ShippingAddress json.RawMessage `json:"shipping_address"`
+	ReservationID   string          `json:"reservation_id"`
+	ReservationIDs  []string        `json:"reservation_ids"`
 	Items           []struct {
+		ProductID int `json:"product_id"`
+		Quantity  int `json:"quantity"`
+	} `json:"items"`
+}
+
+type CreateReservationRequest struct {
+	CustomerEmail string `json:"customer_email"`
+	Items         []struct {
 		ProductID int `json:"product_id"`
 		Quantity  int `json:"quantity"`
 	} `json:"items"`
@@ -51,30 +65,239 @@ type UpdateOrderStatusRequest struct {
 	Status string `json:"status"`
 }
 
-func NewAPIHandlers(pool *pgxpool.Pool) *APIHandlers {
+type InventoryAuditLog struct {
+	ID           int       `json:"id"`
+	ProductID    int       `json:"product_id"`
+	SKU          string    `json:"sku"`
+	Name         string    `json:"name"`
+	ChangeAmount int       `json:"change_amount"`
+	Reason       string    `json:"reason"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+type CreateProductRequest struct {
+	SKU          string   `json:"sku"`
+	Name         string   `json:"name"`
+	Category     string   `json:"category"`
+	Price        *float64 `json:"price"`
+	ImageURL     string   `json:"image_url"`
+	InitialStock *int     `json:"initial_stock"`
+}
+
+func NewAPIHandlers(pool *pgxpool.Pool, brokers ...*services.EventBroker) *APIHandlers {
+	broker := services.NewEventBroker()
+	if len(brokers) > 0 && brokers[0] != nil {
+		broker = brokers[0]
+	}
 	return &APIHandlers{
-		pool:         pool,
-		orderService: services.NewOrderService(pool),
+		pool:               pool,
+		orderService:       services.NewOrderService(pool, broker),
+		reservationService: services.NewReservationService(pool, broker),
 	}
 }
 
 func (handlers *APIHandlers) RegisterRoutes(router gin.IRouter) {
 	api := router.Group("/api")
+	admin := api.Group("/admin", middleware.AuthRequired(), middleware.AdminOnly())
+	admin.GET("/audit-logs", handlers.GetAuditLogs)
+	admin.POST("/products", handlers.CreateProduct)
 	api.GET("/products", handlers.GetProducts)
+	api.POST("/reservations", handlers.CreateReservation)
 	api.POST("/inventory/:productId/restock", middleware.AuthRequired(), middleware.AdminOnly(), handlers.RestockInventory)
 	api.GET("/orders", handlers.GetOrders)
 	api.POST("/orders", handlers.CreateOrder)
+	api.GET("/my-orders", middleware.AuthRequired(), handlers.GetMyOrders)
+	api.POST("/orders/:id/cancel", middleware.AuthRequired(), handlers.CancelMyOrder)
 	api.PATCH("/orders/:id/status", middleware.AuthRequired(), middleware.AdminOnly(), handlers.UpdateOrderStatus)
 }
 
+func (handlers *APIHandlers) GetAuditLogs(c *gin.Context) {
+	rows, err := handlers.pool.Query(c.Request.Context(),
+		`SELECT audit.id, audit.product_id, product.sku, product.name,
+		        audit.change_amount, audit.reason, audit.created_at
+		 FROM inventory_audit_logs AS audit
+		 JOIN products AS product ON product.id = audit.product_id
+		 ORDER BY audit.created_at DESC, audit.id DESC
+		 LIMIT 100`,
+	)
+	if err != nil {
+		c.Error(fmt.Errorf("query inventory audit logs: %w", err))
+		c.JSON(500, gin.H{"error": "could not load inventory audit logs"})
+		return
+	}
+	defer rows.Close()
+
+	logs := make([]InventoryAuditLog, 0)
+	for rows.Next() {
+		var auditLog InventoryAuditLog
+		if err := rows.Scan(
+			&auditLog.ID,
+			&auditLog.ProductID,
+			&auditLog.SKU,
+			&auditLog.Name,
+			&auditLog.ChangeAmount,
+			&auditLog.Reason,
+			&auditLog.CreatedAt,
+		); err != nil {
+			c.Error(fmt.Errorf("scan inventory audit log: %w", err))
+			c.JSON(500, gin.H{"error": "could not load inventory audit logs"})
+			return
+		}
+		logs = append(logs, auditLog)
+	}
+	if err := rows.Err(); err != nil {
+		c.Error(fmt.Errorf("iterate inventory audit logs: %w", err))
+		c.JSON(500, gin.H{"error": "could not load inventory audit logs"})
+		return
+	}
+	c.JSON(200, logs)
+}
+
+func (handlers *APIHandlers) CreateProduct(c *gin.Context) {
+	var request CreateProductRequest
+	if err := c.ShouldBindJSON(&request); err != nil ||
+		strings.TrimSpace(request.SKU) == "" || len(request.SKU) > 100 ||
+		strings.TrimSpace(request.Name) == "" || len(request.Name) > 200 ||
+		strings.TrimSpace(request.Category) == "" || len(request.Category) > 100 ||
+		request.Price == nil || math.IsNaN(*request.Price) || math.IsInf(*request.Price, 0) ||
+		*request.Price < 0 || *request.Price > 99999999.99 ||
+		request.InitialStock == nil || *request.InitialStock <= 0 || *request.InitialStock > 2147483647 {
+		c.JSON(400, gin.H{"error": "sku, name, category, non-negative price, and positive initial_stock are required"})
+		return
+	}
+
+	ctx := c.Request.Context()
+	tx, err := handlers.pool.Begin(ctx)
+	if err != nil {
+		c.Error(fmt.Errorf("begin product creation: %w", err))
+		c.JSON(500, gin.H{"error": "could not create product"})
+		return
+	}
+	defer tx.Rollback(context.Background())
+
+	var productID int
+	err = tx.QueryRow(ctx,
+		`INSERT INTO products (sku, name, category, price, image_url)
+		 VALUES ($1, $2, $3, $4, $5)
+		 RETURNING id`,
+		strings.TrimSpace(request.SKU),
+		strings.TrimSpace(request.Name),
+		strings.TrimSpace(request.Category),
+		*request.Price,
+		strings.TrimSpace(request.ImageURL),
+	).Scan(&productID)
+	if err != nil {
+		var pgError *pgconn.PgError
+		if errors.As(err, &pgError) && pgError.Code == "23505" {
+			c.JSON(409, gin.H{"error": "a product with that SKU already exists"})
+			return
+		}
+		c.Error(fmt.Errorf("insert product: %w", err))
+		c.JSON(500, gin.H{"error": "could not create product"})
+		return
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO inventory (product_id, available_stock) VALUES ($1, $2)`,
+		productID, *request.InitialStock,
+	); err != nil {
+		c.Error(fmt.Errorf("initialize inventory for product %d: %w", productID, err))
+		c.JSON(500, gin.H{"error": "could not create product"})
+		return
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO inventory_audit_logs (product_id, change_amount, reason)
+		 VALUES ($1, $2, 'INITIAL_STOCK')`,
+		productID, *request.InitialStock,
+	); err != nil {
+		c.Error(fmt.Errorf("record initial stock for product %d: %w", productID, err))
+		c.JSON(500, gin.H{"error": "could not create product"})
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		c.Error(fmt.Errorf("commit product creation: %w", err))
+		c.JSON(500, gin.H{"error": "could not create product"})
+		return
+	}
+
+	c.JSON(201, gin.H{
+		"id":              productID,
+		"sku":             strings.TrimSpace(request.SKU),
+		"name":            strings.TrimSpace(request.Name),
+		"category":        strings.TrimSpace(request.Category),
+		"price":           *request.Price,
+		"image_url":       strings.TrimSpace(request.ImageURL),
+		"available_stock": *request.InitialStock,
+		"reserved_stock":  0,
+	})
+}
+
+func (handlers *APIHandlers) CreateReservation(c *gin.Context) {
+	var request CreateReservationRequest
+	if err := c.ShouldBindJSON(&request); err != nil || len(request.Items) == 0 {
+		c.JSON(400, gin.H{"error": "items are required"})
+		return
+	}
+	items := make([]services.ReservationItem, len(request.Items))
+	for index, item := range request.Items {
+		items[index] = services.ReservationItem{ProductID: item.ProductID, Quantity: item.Quantity}
+	}
+	reservations, err := handlers.reservationService.ReserveStock(
+		c.Request.Context(), items, strings.TrimSpace(request.CustomerEmail),
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, services.ErrInvalidOrder):
+			c.JSON(400, gin.H{"error": "reservation items or customer email are invalid"})
+		case errors.Is(err, services.ErrOutOfStock):
+			c.JSON(409, gin.H{"error": "out of stock"})
+		case errors.Is(err, services.ErrProductNotFound):
+			c.JSON(404, gin.H{"error": "product not found"})
+		default:
+			c.Error(fmt.Errorf("reserve stock: %w", err))
+			c.JSON(500, gin.H{"error": "could not reserve stock"})
+		}
+		return
+	}
+	if len(reservations) == 1 {
+		c.JSON(201, reservations[0])
+		return
+	}
+	c.JSON(201, gin.H{
+		"reservation_id": reservations[0].ReservationID,
+		"expires_at":     reservations[0].ExpiresAt,
+		"reservations":   reservations,
+	})
+}
+
 func (handlers *APIHandlers) GetProducts(c *gin.Context) {
+	search := strings.TrimSpace(c.Query("search"))
+	searchPattern := "%" + search + "%"
+	category := strings.TrimSpace(c.Query("category"))
+	inStock := strings.EqualFold(strings.TrimSpace(c.Query("in_stock")), "true")
+	orderBy := "p.id ASC"
+	switch c.Query("sort") {
+	case "price_asc":
+		orderBy = "p.price ASC, p.id ASC"
+	case "price_desc":
+		orderBy = "p.price DESC, p.id ASC"
+	case "stock_asc":
+		orderBy = "i.available_stock ASC, p.id ASC"
+	}
+
 	rows, err := handlers.pool.Query(
 		c.Request.Context(),
-		`SELECT p.id, p.sku, p.name, p.category, p.price, p.image_url,
+		fmt.Sprintf(`SELECT p.id, p.sku, p.name, p.category, p.price, p.image_url,
 		        i.available_stock, i.reserved_stock
 		 FROM products AS p
 		 JOIN inventory AS i ON i.product_id = p.id
-		 ORDER BY p.id`,
+		 WHERE ($1 = '' OR p.name ILIKE $2 OR p.sku ILIKE $2)
+		   AND ($3 = '' OR p.category = $3)
+		   AND (NOT $4 OR i.available_stock > 0)
+		 ORDER BY %s`, orderBy),
+		search,
+		searchPattern,
+		category,
+		inStock,
 	)
 	if err != nil {
 		c.Error(fmt.Errorf("query products: %w", err))
@@ -157,7 +380,7 @@ func (handlers *APIHandlers) RestockInventory(c *gin.Context) {
 		`INSERT INTO inventory_audit_logs (product_id, change_amount, reason) VALUES ($1, $2, $3)`,
 		productID,
 		request.Quantity,
-		"RESTOCK",
+		"ADMIN_RESTOCK",
 	); err != nil {
 		c.Error(fmt.Errorf("audit restock for product %d: %w", productID, err))
 		c.JSON(500, gin.H{"error": "could not restock inventory"})
@@ -184,6 +407,71 @@ func (handlers *APIHandlers) GetOrders(c *gin.Context) {
 		return
 	}
 	c.JSON(200, orders)
+}
+
+func (handlers *APIHandlers) GetMyOrders(c *gin.Context) {
+	email, ok := handlers.authenticatedEmail(c)
+	if !ok {
+		return
+	}
+	orders, err := handlers.orderService.ListCustomerOrders(c.Request.Context(), email)
+	if err != nil {
+		c.Error(fmt.Errorf("list customer orders: %w", err))
+		c.JSON(500, gin.H{"error": "could not load your orders"})
+		return
+	}
+	c.JSON(200, orders)
+}
+
+func (handlers *APIHandlers) CancelMyOrder(c *gin.Context) {
+	orderID, err := strconv.Atoi(c.Param("id"))
+	if err != nil || orderID <= 0 {
+		c.JSON(400, gin.H{"error": "id must be a positive integer"})
+		return
+	}
+	email, ok := handlers.authenticatedEmail(c)
+	if !ok {
+		return
+	}
+	order, err := handlers.orderService.CancelCustomerOrder(c.Request.Context(), orderID, email)
+	if err != nil {
+		switch {
+		case errors.Is(err, services.ErrOrderNotFound):
+			c.JSON(404, gin.H{"error": "order not found"})
+		case errors.Is(err, services.ErrOrderNotCancellable):
+			c.JSON(409, gin.H{"error": "order can no longer be cancelled"})
+		default:
+			c.Error(fmt.Errorf("cancel customer order: %w", err))
+			c.JSON(500, gin.H{"error": "could not cancel order"})
+		}
+		return
+	}
+	c.JSON(200, order)
+}
+
+func (handlers *APIHandlers) authenticatedEmail(c *gin.Context) (string, bool) {
+	userID, exists := c.Get("userID")
+	if !exists {
+		c.JSON(401, gin.H{"error": "authentication required"})
+		return "", false
+	}
+	id, ok := userID.(int)
+	if !ok || id <= 0 {
+		c.JSON(401, gin.H{"error": "invalid authenticated user"})
+		return "", false
+	}
+	var email string
+	if err := handlers.pool.QueryRow(c.Request.Context(),
+		`SELECT email FROM users WHERE id = $1`, id,
+	).Scan(&email); errors.Is(err, pgx.ErrNoRows) {
+		c.JSON(401, gin.H{"error": "authenticated account no longer exists"})
+		return "", false
+	} else if err != nil {
+		c.Error(fmt.Errorf("load authenticated user's email: %w", err))
+		c.JSON(500, gin.H{"error": "could not identify authenticated user"})
+		return "", false
+	}
+	return email, true
 }
 
 func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
@@ -236,8 +524,10 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 	}
 	order, created, err := handlers.orderService.CreateOrder(c.Request.Context(), services.CreateOrderInput{
 		IdempotencyKey:  idempotencyKey,
+		ReservationID:   request.ReservationID,
+		ReservationIDs:  request.ReservationIDs,
 		CustomerName:    strings.TrimSpace(request.CustomerName),
-		CustomerEmail:   request.CustomerEmail,
+		CustomerEmail:   strings.ToLower(strings.TrimSpace(request.CustomerEmail)),
 		ShippingAddress: address,
 		Items:           items,
 	})
@@ -247,6 +537,10 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 			c.JSON(400, gin.H{"error": "order must include valid items and customer details"})
 		case errors.Is(err, services.ErrOutOfStock):
 			c.JSON(409, gin.H{"error": "out of stock"})
+		case errors.Is(err, services.ErrReservationExpired):
+			c.JSON(409, gin.H{"error": "stock reservation expired; reserve stock again"})
+		case errors.Is(err, services.ErrInvalidReservation):
+			c.JSON(400, gin.H{"error": "invalid stock reservation"})
 		case errors.Is(err, services.ErrProductNotFound):
 			c.JSON(404, gin.H{"error": "product not found"})
 		default:

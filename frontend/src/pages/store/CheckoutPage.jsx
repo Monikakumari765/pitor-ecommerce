@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, CreditCard, LockKeyhole } from 'lucide-react';
-import { createOrder } from '../../services/api';
+import { createOrder, createReservation, simulatePayment } from '../../services/api';
 
 const inputClassName =
   'w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
@@ -25,9 +25,18 @@ export default function CheckoutPage({
     cvv: '',
   });
   const [confirmation, setConfirmation] = useState(null);
+  const [paymentOrder, setPaymentOrder] = useState(null);
+  const [isSimulatingPayment, setIsSimulatingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [reservationError, setReservationError] = useState('');
+  const [reservationIds, setReservationIds] = useState([]);
+  const [reservationExpiry, setReservationExpiry] = useState(null);
+  const [remainingSeconds, setRemainingSeconds] = useState(null);
+  const [isReserving, setIsReserving] = useState(false);
   const idempotencyKeyRef = useRef(null);
+  const initialReservationAttemptedRef = useRef(false);
 
   const subtotal = cart.reduce(
     (sum, item) => sum + item.price * item.quantity,
@@ -41,9 +50,69 @@ export default function CheckoutPage({
     setter((current) => ({ ...current, [name]: value }));
   };
 
+  const reserveCartStock = useCallback(async () => {
+    if (cart.length === 0 || isReserving) return;
+    setIsReserving(true);
+    setReservationError('');
+    try {
+      const result = await createReservation({
+        customer_email: shippingAddress.email,
+        items: cart.map((item) => ({
+          product_id: item.id,
+          quantity: item.quantity,
+        })),
+      });
+      const reservations = result.reservations || [result];
+      const ids = reservations.map((reservation) => reservation.reservation_id);
+      const expiresAt = reservations
+        .map((reservation) => new Date(reservation.expires_at))
+        .sort((left, right) => left - right)[0];
+      if (ids.some((id) => !id) || !expiresAt || Number.isNaN(expiresAt.getTime())) {
+        throw new Error('The server returned an invalid stock reservation.');
+      }
+      setReservationIds(ids);
+      setReservationExpiry(expiresAt);
+    } catch (error) {
+      setReservationIds([]);
+      setReservationExpiry(null);
+      setRemainingSeconds(0);
+      setReservationError(
+        error.response?.data?.error || error.message || 'Could not reserve your stock. Please try again.',
+      );
+    } finally {
+      setIsReserving(false);
+    }
+  }, [cart, isReserving, shippingAddress.email]);
+
+  useEffect(() => {
+    if (cart.length > 0 && !initialReservationAttemptedRef.current) {
+      initialReservationAttemptedRef.current = true;
+      void reserveCartStock();
+    }
+  }, [cart.length, reserveCartStock]);
+
+  useEffect(() => {
+    if (!reservationExpiry) return undefined;
+    const updateRemaining = () => {
+      setRemainingSeconds(Math.max(0, Math.ceil((reservationExpiry.getTime() - Date.now()) / 1000)));
+    };
+    updateRemaining();
+    const interval = window.setInterval(updateRemaining, 1000);
+    return () => window.clearInterval(interval);
+  }, [reservationExpiry]);
+
+  const reservationReady = reservationIds.length > 0 && remainingSeconds > 0;
+  const countdown = remainingSeconds == null
+    ? '10:00'
+    : `${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(remainingSeconds % 60).padStart(2, '0')}`;
+  const reservedUntil = reservationExpiry?.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (cart.length === 0 || isSubmitting) return;
+    if (cart.length === 0 || isSubmitting || !reservationReady) return;
 
     setIsSubmitting(true);
     setSubmitError('');
@@ -63,21 +132,64 @@ export default function CheckoutPage({
           })),
         },
         (idempotencyKeyRef.current ??= crypto.randomUUID()),
+        reservationIds,
       );
       idempotencyKeyRef.current = null;
-      setConfirmation(order);
-      clearCart();
-      await refreshData();
+      setPaymentOrder(order);
     } catch (error) {
       const isOutOfStock = error.response?.status === 409;
+      if (error.response?.data?.error?.includes('reservation expired')) {
+        setReservationIds([]);
+        setReservationExpiry(null);
+        setRemainingSeconds(0);
+      }
       setSubmitError(
         isOutOfStock
-          ? 'One or more items are no longer available in the requested quantity. Your cart has not been cleared; review stock and try again.'
+          ? error.response?.data?.error || 'One or more items are no longer available. Your cart has not been cleared.'
           : 'We could not place your order. Please try again.',
       );
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSimulatePayment = async (eventType) => {
+    if (!paymentOrder || isSimulatingPayment || paymentOrder.status !== 'PENDING') return;
+
+    setIsSimulatingPayment(true);
+    setPaymentError('');
+    try {
+      const result = await simulatePayment(paymentOrder.id, eventType);
+      if (!['PAID', 'CANCELLED'].includes(result.order_status)) {
+        throw new Error('The server did not return a final payment status.');
+      }
+      const updatedOrder = { ...paymentOrder, status: result.order_status };
+      setPaymentOrder(updatedOrder);
+      if (updatedOrder.status === 'PAID') {
+        clearCart();
+      }
+      try {
+        await refreshData();
+      } catch {
+        setPaymentError('Payment was recorded, but the latest store data could not be refreshed.');
+      }
+    } catch (error) {
+      setPaymentError(
+        error.response?.data?.error || error.message || 'Could not process the simulated payment.',
+      );
+    } finally {
+      setIsSimulatingPayment(false);
+    }
+  };
+
+  const retryCheckoutAfterFailure = () => {
+    idempotencyKeyRef.current = null;
+    setPaymentOrder(null);
+    setPaymentError('');
+    setReservationIds([]);
+    setReservationExpiry(null);
+    setRemainingSeconds(0);
+    void reserveCartStock();
   };
 
   if (confirmation) {
@@ -122,6 +234,81 @@ export default function CheckoutPage({
           >
             Continue Shopping
           </Link>
+        </section>
+      </main>
+    );
+  }
+
+  if (paymentOrder) {
+    const isPending = paymentOrder.status === 'PENDING';
+    const wasSuccessful = paymentOrder.status === 'PAID';
+    return (
+      <main className="mx-auto max-w-2xl px-4 py-16">
+        <section
+          aria-labelledby="payment-simulator-title"
+          className="rounded-2xl border border-gray-200 bg-white p-8 shadow-sm sm:p-10"
+        >
+          <div className="flex items-center gap-3">
+            <CreditCard className="h-7 w-7 text-blue-600" />
+            <h1 id="payment-simulator-title" className="text-2xl font-bold text-gray-900">
+              Payment Gateway Simulator
+            </h1>
+          </div>
+          <p className="mt-4 text-gray-600">
+            Order <span className="font-semibold text-gray-900">#{paymentOrder.id}</span>
+          </p>
+          <p className="mt-2 text-gray-700" aria-live="polite">
+            Payment status:{' '}
+            <span className={`font-bold ${wasSuccessful ? 'text-green-700' : isPending ? 'text-amber-700' : 'text-red-700'}`}>
+              {paymentOrder.status}
+            </span>
+          </p>
+          {paymentError && (
+            <p role="alert" className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+              {paymentError}
+            </p>
+          )}
+          {isPending && (
+            <div className="mt-7 grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={isSimulatingPayment}
+                onClick={() => handleSimulatePayment('payment.succeeded')}
+                className="rounded-lg bg-green-600 px-4 py-3 font-semibold text-white hover:bg-green-700 disabled:cursor-wait disabled:opacity-70"
+              >
+                {isSimulatingPayment ? 'Processing…' : 'Simulate Payment Success'}
+              </button>
+              <button
+                type="button"
+                disabled={isSimulatingPayment}
+                onClick={() => handleSimulatePayment('payment.failed')}
+                className="rounded-lg bg-red-600 px-4 py-3 font-semibold text-white hover:bg-red-700 disabled:cursor-wait disabled:opacity-70"
+              >
+                {isSimulatingPayment ? 'Processing…' : 'Simulate Payment Failure'}
+              </button>
+            </div>
+          )}
+          {wasSuccessful && (
+            <button
+              type="button"
+              onClick={() => setConfirmation(paymentOrder)}
+              className="mt-7 rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
+            >
+              Continue
+            </button>
+          )}
+          {paymentOrder.status === 'CANCELLED' && (
+            <div className="mt-7">
+              <p className="text-sm text-gray-600">The payment failed and the reserved stock was restored.</p>
+              <button
+                type="button"
+                onClick={retryCheckoutAfterFailure}
+                className="mt-4 rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
+              >
+                Return to checkout
+              </button>
+            </div>
+          )}
         </section>
       </main>
     );
@@ -213,6 +400,27 @@ export default function CheckoutPage({
             <CreditCard className="h-5 w-5 text-blue-600" />
             <h2 className="text-lg font-bold text-gray-900">Payment Details</h2>
           </div>
+          <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3">
+            <p className="text-sm font-semibold text-blue-900">
+              {reservedUntil ? `Stock reserved for ${reservedUntil}` : 'Reserving stock for checkout'}
+            </p>
+            <p className="mt-1 text-sm text-blue-800">
+              {isReserving ? 'Securing items…' : `Reservation expires in ${countdown}`}
+            </p>
+            {reservationError && (
+              <p role="alert" className="mt-2 text-sm text-red-700">{reservationError}</p>
+            )}
+            {remainingSeconds === 0 && !isReserving && (
+              <button
+                type="button"
+                onClick={reserveCartStock}
+                disabled={isReserving}
+                className="mt-3 rounded-md border border-blue-300 bg-white px-3 py-1.5 text-sm font-semibold text-blue-700 hover:bg-blue-100 disabled:cursor-wait disabled:opacity-70"
+              >
+                {isReserving ? 'Reserving stock…' : 'Re-reserve Stock'}
+              </button>
+            )}
+          </div>
           <div className="mt-4 flex items-center gap-2" aria-label="Accepted payment methods">
             <span className="rounded border border-gray-200 px-2.5 py-1 text-xs font-bold italic text-blue-800">VISA</span>
             <span className="flex items-center gap-1 rounded border border-gray-200 px-2.5 py-1 text-xs font-semibold text-gray-700">
@@ -251,11 +459,11 @@ export default function CheckoutPage({
           </div>
           <button
             type="submit"
-            disabled={isSubmitting}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-wait disabled:opacity-70"
+            disabled={isSubmitting || isReserving || !reservationReady}
+            className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
           >
             <LockKeyhole className="h-4 w-4" />
-            {isSubmitting ? 'Processing payment…' : 'Pay & Place Order'}
+            {isSubmitting ? 'Creating order…' : isReserving ? 'Reserving stock…' : 'Continue to Payment'}
           </button>
           <p className="mt-3 text-center text-xs text-gray-500">Your payment information is handled securely.</p>
         </aside>

@@ -6,6 +6,7 @@ import CartPage from './pages/store/CartPage';
 import CheckoutPage from './pages/store/CheckoutPage';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import LoginPage from './pages/store/LoginPage';
+import MyOrdersPage from './pages/store/MyOrdersPage';
 import { fetchOrders, fetchProducts } from './services/api';
 
 function App() {
@@ -154,6 +155,16 @@ function App() {
               clearCart={clearCart}
               refreshData={refreshData}
             />
+          }
+        />
+        <Route
+          path="/orders"
+          element={
+            authUser ? (
+              <MyOrdersPage refreshData={refreshData} />
+            ) : (
+              <Navigate to="/login" replace />
+            )
           }
         />
         <Route

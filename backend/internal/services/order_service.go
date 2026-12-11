@@ -14,19 +14,23 @@ import (
 )
 
 var (
-	ErrOutOfStock        = errors.New("out of stock")
-	ErrProductNotFound   = errors.New("product not found")
-	ErrOrderNotFound     = errors.New("order not found")
-	ErrInvalidTransition = errors.New("invalid order status transition")
-	ErrInvalidOrder      = errors.New("invalid order")
+	ErrOutOfStock          = errors.New("out of stock")
+	ErrProductNotFound     = errors.New("product not found")
+	ErrOrderNotFound       = errors.New("order not found")
+	ErrInvalidTransition   = errors.New("invalid order status transition")
+	ErrInvalidOrder        = errors.New("invalid order")
+	ErrOrderNotCancellable = errors.New("order cannot be cancelled")
 )
 
 type OrderService struct {
-	pool *pgxpool.Pool
+	pool   *pgxpool.Pool
+	broker *EventBroker
 }
 
 type CreateOrderInput struct {
 	IdempotencyKey  string
+	ReservationID   string
+	ReservationIDs  []string
 	CustomerName    string
 	CustomerEmail   string
 	ShippingAddress string
@@ -41,6 +45,8 @@ type CreateOrderItemInput struct {
 type OrderItem struct {
 	ProductID   int     `json:"product_id"`
 	ProductName string  `json:"product_name"`
+	SKU         string  `json:"sku"`
+	ImageURL    string  `json:"image_url"`
 	Quantity    int     `json:"quantity"`
 	UnitPrice   float64 `json:"unit_price"`
 }
@@ -57,8 +63,12 @@ type Order struct {
 	Items           []OrderItem `json:"items"`
 }
 
-func NewOrderService(pool *pgxpool.Pool) *OrderService {
-	return &OrderService{pool: pool}
+func NewOrderService(pool *pgxpool.Pool, brokers ...*EventBroker) *OrderService {
+	service := &OrderService{pool: pool}
+	if len(brokers) > 0 {
+		service.broker = brokers[0]
+	}
+	return service
 }
 
 func (service *OrderService) CreateOrder(
@@ -120,24 +130,88 @@ func (service *OrderService) CreateOrder(
 		quantities[item.ProductID] += item.Quantity
 	}
 	productIDs := make([]int, 0, len(quantities))
-	for productID := range quantities {
-		productIDs = append(productIDs, productID)
+	productIDs = sortedProductIDs(quantities)
+
+	reservationIDs := append([]string(nil), input.ReservationIDs...)
+	if input.ReservationID != "" {
+		if len(reservationIDs) != 0 {
+			return Order{}, false, ErrInvalidReservation
+		}
+		reservationIDs = append(reservationIDs, input.ReservationID)
 	}
-	sort.Ints(productIDs)
+	reservationsByProduct := make(map[int][]string)
+	if len(reservationIDs) != 0 {
+		sort.Strings(reservationIDs)
+		reservedQuantities := make(map[int]int, len(reservationIDs))
+		for index, reservationID := range reservationIDs {
+			if strings.TrimSpace(reservationID) == "" || index > 0 && reservationID == reservationIDs[index-1] {
+				return Order{}, false, ErrInvalidReservation
+			}
+		}
+		rows, err := tx.Query(ctx,
+			`SELECT id::text, product_id, quantity, status, expires_at > NOW()
+			 FROM stock_reservations
+			 WHERE id::text = ANY($1::text[])
+			 ORDER BY product_id, id
+			 FOR UPDATE`, reservationIDs,
+		)
+		if err != nil {
+			return Order{}, false, fmt.Errorf("lock stock reservations: %w", err)
+		}
+		foundReservations := 0
+		for rows.Next() {
+			var reservationID string
+			var productID, quantity int
+			var status string
+			var isUnexpired bool
+			if err := rows.Scan(&reservationID, &productID, &quantity, &status, &isUnexpired); err != nil {
+				rows.Close()
+				return Order{}, false, fmt.Errorf("scan stock reservation: %w", err)
+			}
+			foundReservations++
+			if status == "EXPIRED" || !isUnexpired {
+				rows.Close()
+				return Order{}, false, ErrReservationExpired
+			}
+			if status != "ACTIVE" {
+				rows.Close()
+				return Order{}, false, ErrInvalidReservation
+			}
+			reservedQuantities[productID] += quantity
+			reservationsByProduct[productID] = append(reservationsByProduct[productID], reservationID)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return Order{}, false, fmt.Errorf("iterate stock reservations: %w", err)
+		}
+		rows.Close()
+		if foundReservations != len(reservationIDs) {
+			return Order{}, false, ErrInvalidReservation
+		}
+		if len(reservedQuantities) != len(quantities) {
+			return Order{}, false, ErrInvalidReservation
+		}
+		for productID, quantity := range quantities {
+			if reservedQuantities[productID] != quantity {
+				return Order{}, false, ErrInvalidReservation
+			}
+		}
+	}
 
 	type lockedProduct struct {
 		price    float64
 		quantity int
 	}
 	lockedProducts := make([]lockedProduct, 0, len(productIDs))
+	stockAfterOrder := make(map[int]int, len(productIDs))
 	var totalAmount float64
 	for _, productID := range productIDs {
-		var availableStock int
+		var availableStock, reservedStock int
 		err := tx.QueryRow(
 			ctx,
-			`SELECT available_stock FROM inventory WHERE product_id = $1 FOR UPDATE`,
+			`SELECT available_stock, reserved_stock FROM inventory WHERE product_id = $1 FOR UPDATE`,
 			productID,
-		).Scan(&availableStock)
+		).Scan(&availableStock, &reservedStock)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Order{}, false, fmt.Errorf("%w: %d", ErrProductNotFound, productID)
 		}
@@ -146,7 +220,11 @@ func (service *OrderService) CreateOrder(
 		}
 
 		quantity := quantities[productID]
-		if availableStock < quantity {
+		if len(reservationIDs) > 0 {
+			if reservedStock < quantity {
+				return Order{}, false, fmt.Errorf("%w: product %d reservation balance", ErrInvalidReservation, productID)
+			}
+		} else if availableStock < quantity {
 			return Order{}, false, fmt.Errorf("%w: product %d", ErrOutOfStock, productID)
 		}
 
@@ -158,22 +236,46 @@ func (service *OrderService) CreateOrder(
 		).Scan(&price); err != nil {
 			return Order{}, false, fmt.Errorf("load product %d: %w", productID, err)
 		}
-		if _, err := tx.Exec(
-			ctx,
-			`UPDATE inventory SET available_stock = available_stock - $1, updated_at = NOW() WHERE product_id = $2`,
-			quantity,
-			productID,
-		); err != nil {
-			return Order{}, false, fmt.Errorf("deduct inventory for product %d: %w", productID, err)
-		}
-		if _, err := tx.Exec(
-			ctx,
-			`INSERT INTO inventory_audit_logs (product_id, change_amount, reason) VALUES ($1, $2, $3)`,
-			productID,
-			-quantity,
-			"ORDER_CREATED",
-		); err != nil {
-			return Order{}, false, fmt.Errorf("audit inventory for product %d: %w", productID, err)
+		if len(reservationIDs) > 0 {
+			if _, err := tx.Exec(ctx,
+				`UPDATE inventory
+				 SET reserved_stock = reserved_stock - $1, updated_at = NOW()
+				 WHERE product_id = $2 AND reserved_stock >= $1`, quantity, productID,
+			); err != nil {
+				return Order{}, false, fmt.Errorf("confirm inventory reservation for product %d: %w", productID, err)
+			}
+			for _, reservationID := range reservationsByProduct[productID] {
+				commandTag, err := tx.Exec(ctx,
+					`UPDATE stock_reservations
+					 SET status = 'CONFIRMED'
+					 WHERE id = $1::uuid AND status = 'ACTIVE' AND expires_at > NOW()`, reservationID,
+				)
+				if err != nil {
+					return Order{}, false, fmt.Errorf("confirm stock reservation %s: %w", reservationID, err)
+				}
+				if commandTag.RowsAffected() != 1 {
+					return Order{}, false, ErrReservationExpired
+				}
+			}
+		} else {
+			stockAfterOrder[productID] = availableStock - quantity
+			if _, err := tx.Exec(
+				ctx,
+				`UPDATE inventory SET available_stock = available_stock - $1, updated_at = NOW() WHERE product_id = $2`,
+				quantity,
+				productID,
+			); err != nil {
+				return Order{}, false, fmt.Errorf("deduct inventory for product %d: %w", productID, err)
+			}
+			if _, err := tx.Exec(
+				ctx,
+				`INSERT INTO inventory_audit_logs (product_id, change_amount, reason) VALUES ($1, $2, $3)`,
+				productID,
+				-quantity,
+				"ORDER_DEDUCT",
+			); err != nil {
+				return Order{}, false, fmt.Errorf("audit inventory for product %d: %w", productID, err)
+			}
 		}
 
 		lockedProducts = append(lockedProducts, lockedProduct{
@@ -223,6 +325,23 @@ func (service *OrderService) CreateOrder(
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Order{}, false, fmt.Errorf("commit create order transaction: %w", err)
+	}
+
+	service.publishEvent(Event{
+		Type:    "NEW_ORDER",
+		OrderID: order.ID,
+		Status:  order.Status,
+	})
+	if len(reservationIDs) == 0 {
+		for productID, stockAfterDeduction := range stockAfterOrder {
+			if stockAfterDeduction < 5 {
+				service.publishEvent(Event{
+					Type:           "LOW_STOCK_ALERT",
+					ProductID:      productID,
+					AvailableStock: stockAfterDeduction,
+				})
+			}
+		}
 	}
 
 	return order, true, nil
@@ -287,6 +406,140 @@ func (service *OrderService) ListOrders(ctx context.Context) ([]Order, error) {
 		}
 	}
 	return orders, nil
+}
+
+func (service *OrderService) ListCustomerOrders(ctx context.Context, customerEmail string) ([]Order, error) {
+	rows, err := service.pool.Query(ctx,
+		`SELECT o.id, o.idempotency_key, o.customer_name, o.customer_email,
+		        o.shipping_address, o.total_amount, o.status, o.created_at,
+		        oi.product_id, p.name, p.sku, p.image_url, oi.quantity, oi.unit_price
+		 FROM orders AS o
+		 JOIN order_items AS oi ON oi.order_id = o.id
+		 JOIN products AS p ON p.id = oi.product_id
+		 WHERE o.customer_email = $1
+		 ORDER BY o.created_at DESC, o.id DESC, oi.id`, customerEmail,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list orders for customer: %w", err)
+	}
+	defer rows.Close()
+
+	orders := make([]Order, 0)
+	orderIndexes := make(map[int]int)
+	for rows.Next() {
+		var order Order
+		var item OrderItem
+		if err := rows.Scan(
+			&order.ID, &order.IdempotencyKey, &order.CustomerName, &order.CustomerEmail,
+			&order.ShippingAddress, &order.TotalAmount, &order.Status, &order.CreatedAt,
+			&item.ProductID, &item.ProductName, &item.SKU, &item.ImageURL, &item.Quantity, &item.UnitPrice,
+		); err != nil {
+			return nil, fmt.Errorf("scan customer order: %w", err)
+		}
+		index, exists := orderIndexes[order.ID]
+		if !exists {
+			order.Items = make([]OrderItem, 0, 1)
+			index = len(orders)
+			orderIndexes[order.ID] = index
+			orders = append(orders, order)
+		}
+		orders[index].Items = append(orders[index].Items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate customer orders: %w", err)
+	}
+	return orders, nil
+}
+
+func (service *OrderService) CancelCustomerOrder(
+	ctx context.Context,
+	orderID int,
+	customerEmail string,
+) (Order, error) {
+	tx, err := service.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return Order{}, fmt.Errorf("begin customer order cancellation: %w", err)
+	}
+	defer tx.Rollback(context.Background())
+
+	var status string
+	if err := tx.QueryRow(ctx,
+		`SELECT status FROM orders
+		 WHERE id = $1 AND customer_email = $2
+		 FOR UPDATE`, orderID, customerEmail,
+	).Scan(&status); errors.Is(err, pgx.ErrNoRows) {
+		return Order{}, ErrOrderNotFound
+	} else if err != nil {
+		return Order{}, fmt.Errorf("lock customer order %d: %w", orderID, err)
+	}
+	if !isCustomerCancellable(status) {
+		return Order{}, ErrOrderNotCancellable
+	}
+
+	rows, err := tx.Query(ctx,
+		`SELECT product_id, quantity FROM order_items WHERE order_id = $1 ORDER BY product_id FOR UPDATE`,
+		orderID,
+	)
+	if err != nil {
+		return Order{}, fmt.Errorf("load cancelled order %d items: %w", orderID, err)
+	}
+	type itemQuantity struct {
+		productID int
+		quantity  int
+	}
+	items := make([]itemQuantity, 0)
+	for rows.Next() {
+		var item itemQuantity
+		if err := rows.Scan(&item.productID, &item.quantity); err != nil {
+			rows.Close()
+			return Order{}, fmt.Errorf("scan cancelled order %d item: %w", orderID, err)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return Order{}, fmt.Errorf("iterate cancelled order %d items: %w", orderID, err)
+	}
+	rows.Close()
+
+	for _, item := range items {
+		commandTag, err := tx.Exec(ctx,
+			`UPDATE inventory
+			 SET available_stock = available_stock + $1, updated_at = NOW()
+			 WHERE product_id = $2`, item.quantity, item.productID,
+		)
+		if err != nil {
+			return Order{}, fmt.Errorf("restore customer-cancelled order %d product %d: %w",
+				orderID, item.productID, err)
+		}
+		if commandTag.RowsAffected() != 1 {
+			return Order{}, fmt.Errorf("restore customer-cancelled order %d: product %d inventory not found",
+				orderID, item.productID)
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO inventory_audit_logs (product_id, change_amount, reason)
+			 VALUES ($1, $2, 'CUSTOMER_CANCELLED')`, item.productID, item.quantity,
+		); err != nil {
+			return Order{}, fmt.Errorf("audit customer cancellation for order %d product %d: %w",
+				orderID, item.productID, err)
+		}
+	}
+
+	if _, err := tx.Exec(ctx,
+		`UPDATE orders SET status = 'CANCELLED' WHERE id = $1 AND status = $2`,
+		orderID, status,
+	); err != nil {
+		return Order{}, fmt.Errorf("cancel customer order %d: %w", orderID, err)
+	}
+	order, err := getOrderByID(ctx, tx, orderID)
+	if err != nil {
+		return Order{}, fmt.Errorf("load cancelled customer order %d: %w", orderID, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Order{}, fmt.Errorf("commit customer order cancellation: %w", err)
+	}
+	service.publishEvent(Event{Type: "ORDER_UPDATED", OrderID: order.ID, Status: order.Status})
+	return order, nil
 }
 
 func (service *OrderService) UpdateOrderStatus(
@@ -378,7 +631,14 @@ func (service *OrderService) UpdateOrderStatus(
 	if err := tx.Commit(ctx); err != nil {
 		return Order{}, fmt.Errorf("commit order status transaction: %w", err)
 	}
+	service.publishEvent(Event{Type: "ORDER_UPDATED", OrderID: order.ID, Status: order.Status})
 	return order, nil
+}
+
+func (service *OrderService) publishEvent(event Event) {
+	if service.broker != nil {
+		service.broker.PublishEvent(event)
+	}
 }
 
 func getOrderByIdempotencyKey(
@@ -445,7 +705,7 @@ func getOrderItems(
 ) ([]OrderItem, error) {
 	rows, err := queryer.Query(
 		ctx,
-		`SELECT oi.product_id, p.name, oi.quantity, oi.unit_price
+		`SELECT oi.product_id, p.name, p.sku, p.image_url, oi.quantity, oi.unit_price
 		 FROM order_items AS oi
 		 JOIN products AS p ON p.id = oi.product_id
 		 WHERE oi.order_id = $1
@@ -460,7 +720,9 @@ func getOrderItems(
 	items := make([]OrderItem, 0)
 	for rows.Next() {
 		var item OrderItem
-		if err := rows.Scan(&item.ProductID, &item.ProductName, &item.Quantity, &item.UnitPrice); err != nil {
+		if err := rows.Scan(
+			&item.ProductID, &item.ProductName, &item.SKU, &item.ImageURL, &item.Quantity, &item.UnitPrice,
+		); err != nil {
 			return nil, fmt.Errorf("scan order item: %w", err)
 		}
 		items = append(items, item)
@@ -496,4 +758,8 @@ func isAllowedTransition(current, next string) bool {
 	default:
 		return false
 	}
+}
+
+func isCustomerCancellable(status string) bool {
+	return status == "PENDING" || status == "PAID"
 }

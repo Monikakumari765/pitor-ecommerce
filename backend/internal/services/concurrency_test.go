@@ -97,6 +97,103 @@ func TestIdempotentOrderCreation(t *testing.T) {
 	}
 }
 
+func TestReservationExpiryRestoresStock(t *testing.T) {
+	pool := integrationTestPool(t)
+	productID, _ := createIntegrationFixture(t, pool, 10)
+	service := NewReservationService(pool)
+
+	reservations, err := service.reserveStockWithTTL(
+		context.Background(),
+		[]ReservationItem{{ProductID: productID, Quantity: 3}},
+		"reservation-expiry-test@example.invalid",
+		time.Second,
+	)
+	if err != nil {
+		t.Fatalf("reserve stock: %v", err)
+	}
+	if len(reservations) != 1 {
+		t.Fatalf("reservation count = %d, want 1", len(reservations))
+	}
+
+	time.Sleep(1500 * time.Millisecond)
+	if err := expireReservations(context.Background(), pool); err != nil {
+		t.Fatalf("expire reservations: %v", err)
+	}
+
+	var availableStock, reservedStock int
+	if err := pool.QueryRow(context.Background(),
+		`SELECT available_stock, reserved_stock FROM inventory WHERE product_id = $1`,
+		productID,
+	).Scan(&availableStock, &reservedStock); err != nil {
+		t.Fatalf("read inventory after reservation expiry: %v", err)
+	}
+	if availableStock != 10 || reservedStock != 0 {
+		t.Fatalf("inventory after expiry = (available %d, reserved %d), want (10, 0)",
+			availableStock, reservedStock)
+	}
+
+	var status string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT status FROM stock_reservations WHERE id = $1::uuid`,
+		reservations[0].ReservationID,
+	).Scan(&status); err != nil {
+		t.Fatalf("read expired reservation status: %v", err)
+	}
+	if status != "EXPIRED" {
+		t.Fatalf("reservation status = %q, want EXPIRED", status)
+	}
+}
+
+func TestOrderCancellationRestoresStock(t *testing.T) {
+	pool := integrationTestPool(t)
+	productID, keyPrefix := createIntegrationFixture(t, pool, 5)
+	service := NewOrderService(pool)
+	input := integrationOrderInput(keyPrefix+"-cancel", productID)
+
+	order, created, err := service.CreateOrder(context.Background(), input)
+	if err != nil {
+		t.Fatalf("create order: %v", err)
+	}
+	if !created {
+		t.Fatal("CreateOrder() created = false, want true")
+	}
+	if order.Status != "PENDING" {
+		t.Fatalf("created order status = %q, want PENDING", order.Status)
+	}
+
+	cancelled, err := service.CancelCustomerOrder(context.Background(), order.ID, input.CustomerEmail)
+	if err != nil {
+		t.Fatalf("cancel order: %v", err)
+	}
+	if cancelled.Status != "CANCELLED" {
+		t.Fatalf("cancelled order status = %q, want CANCELLED", cancelled.Status)
+	}
+
+	var availableStock, reservedStock int
+	if err := pool.QueryRow(context.Background(),
+		`SELECT available_stock, reserved_stock FROM inventory WHERE product_id = $1`,
+		productID,
+	).Scan(&availableStock, &reservedStock); err != nil {
+		t.Fatalf("read inventory after cancellation: %v", err)
+	}
+	if availableStock != 5 || reservedStock != 0 {
+		t.Fatalf("inventory after cancellation = (available %d, reserved %d), want (5, 0)",
+			availableStock, reservedStock)
+	}
+
+	var auditCount int
+	if err := pool.QueryRow(context.Background(),
+		`SELECT COUNT(*) FROM inventory_audit_logs
+		 WHERE product_id = $1 AND reason = 'CUSTOMER_CANCELLED'`,
+		productID,
+	).Scan(&auditCount); err != nil {
+		t.Fatalf("count cancellation audit entries: %v", err)
+	}
+	if auditCount != 1 {
+		t.Fatalf("CUSTOMER_CANCELLED audit entries = %d, want 1", auditCount)
+	}
+}
+
 type checkoutResult struct {
 	order   Order
 	created bool
@@ -170,14 +267,17 @@ func integrationTestPool(t *testing.T) *pgxpool.Pool {
 		pool.Close()
 		t.Fatalf("ping pitor_db: %v", err)
 	}
-	migration, err := os.ReadFile("../../migrations/001_init_schema.sql")
-	if err != nil {
-		pool.Close()
-		t.Fatalf("read PostgreSQL integration test schema ../../migrations/001_init_schema.sql: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(migration)); err != nil {
-		pool.Close()
-		t.Fatalf("apply PostgreSQL integration test schema: %v", err)
+	for _, migrationName := range []string{"001_init_schema.sql", "002_reservations.sql"} {
+		migrationPath := "../../migrations/" + migrationName
+		migration, err := os.ReadFile(migrationPath)
+		if err != nil {
+			pool.Close()
+			t.Fatalf("read PostgreSQL integration test schema %s: %v", migrationPath, err)
+		}
+		if _, err := pool.Exec(ctx, string(migration)); err != nil {
+			pool.Close()
+			t.Fatalf("apply PostgreSQL integration test schema %s: %v", migrationName, err)
+		}
 	}
 	t.Cleanup(pool.Close)
 	return pool

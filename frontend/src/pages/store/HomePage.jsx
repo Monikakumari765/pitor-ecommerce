@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Truck, ShieldCheck, RotateCcw } from 'lucide-react';
+import { fetchProducts } from '../../services/api';
 
 const CATEGORIES = [
   'All Categories',
@@ -25,15 +26,53 @@ export default function HomePage({
   isLoading = false,
 }) {
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
+  const [selectedSort, setSelectedSort] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
+  const [filteredProducts, setFilteredProducts] = useState([]);
+  const [loadedFiltersKey, setLoadedFiltersKey] = useState('');
+  const [loadedProductsSource, setLoadedProductsSource] = useState(null);
+  const [filterError, setFilterError] = useState(null);
+  const categoryFilter = selectedCategory === 'All Categories' ? '' : selectedCategory;
+  const searchFilter = debouncedSearchQuery.trim();
+  const filtersKey = JSON.stringify([searchFilter, categoryFilter, selectedSort]);
+  const isFiltering = loadedFiltersKey !== filtersKey || loadedProductsSource !== products;
 
-  const filteredProducts = products.filter((product) => {
-    const matchesCategory =
-      selectedCategory === 'All Categories' || product.category === selectedCategory;
-    const matchesSearch = product.name
-      .toLowerCase()
-      .includes(searchQuery.trim().toLowerCase());
-    return matchesCategory && matchesSearch;
-  });
+  useEffect(() => {
+    const timeoutID = window.setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 300);
+    return () => window.clearTimeout(timeoutID);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    let isCurrent = true;
+    fetchProducts({
+      search: searchFilter,
+      category: categoryFilter,
+      sort: selectedSort,
+    })
+      .then((result) => {
+        if (isCurrent) {
+          setFilteredProducts(result);
+          setLoadedFiltersKey(filtersKey);
+          setLoadedProductsSource(products);
+          setFilterError(null);
+        }
+      })
+      .catch(() => {
+        if (isCurrent) {
+          setLoadedFiltersKey(filtersKey);
+          setLoadedProductsSource(products);
+          setFilterError({
+            key: filtersKey,
+            message: 'Could not load products. Please try again.',
+          });
+        }
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [categoryFilter, filtersKey, products, searchFilter, selectedSort]);
 
   const trustBadges = [
     { icon: Truck, title: 'Free Shipping', text: 'On orders over $50' },
@@ -85,10 +124,29 @@ export default function HomePage({
           </div>
 
           <div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">Best Sellers</h2>
-            {isLoading ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-2xl font-bold text-gray-900">Best Sellers</h2>
+              <label className="text-sm font-medium text-gray-600">
+                Sort by
+                <select
+                  value={selectedSort}
+                  onChange={(event) => setSelectedSort(event.target.value)}
+                  className="ml-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700"
+                >
+                  <option value="">Featured</option>
+                  <option value="price_asc">Price: Low to High</option>
+                  <option value="price_desc">Price: High to Low</option>
+                  <option value="stock_asc">Stock: Low to High</option>
+                </select>
+              </label>
+            </div>
+            {isLoading || isFiltering ? (
               <div className="border border-gray-200 rounded-xl p-10 text-center text-gray-500">
                 Loading products…
+              </div>
+            ) : filterError?.key === filtersKey ? (
+              <div role="alert" className="border border-red-200 rounded-xl bg-red-50 p-10 text-center text-red-700">
+                {filterError.message}
               </div>
             ) : filteredProducts.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -131,7 +189,7 @@ export default function HomePage({
               </div>
             ) : (
               <div className="border border-gray-200 rounded-xl p-10 text-center text-gray-500">
-                No products match your search.
+                No products match your filters.
               </div>
             )}
           </div>

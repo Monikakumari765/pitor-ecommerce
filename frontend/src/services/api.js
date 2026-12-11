@@ -22,8 +22,15 @@ export async function registerUser(payload) {
   return data;
 }
 
-export async function fetchProducts() {
-  const { data } = await api.get('/products');
+export async function fetchProducts(filters = {}) {
+  const { data } = await api.get('/products', {
+    params: {
+      search: filters.search || undefined,
+      category: filters.category || undefined,
+      in_stock: filters.inStock ? 'true' : undefined,
+      sort: filters.sort || undefined,
+    },
+  });
   return data;
 }
 
@@ -32,14 +39,49 @@ export async function restockProduct(productId, quantity) {
   return data;
 }
 
+export async function fetchAuditLogs() {
+  const { data } = await api.get('/admin/audit-logs');
+  return data;
+}
+
+export async function createProduct(payload) {
+  const { data } = await api.post('/admin/products', payload);
+  return data;
+}
+
 export async function fetchOrders() {
   const { data } = await api.get('/orders');
   return data;
 }
 
-export async function createOrder(orderPayload, idempotencyKey) {
-  const { data } = await api.post('/orders', orderPayload, {
+export async function fetchMyOrders() {
+  const { data } = await api.get('/my-orders');
+  return data;
+}
+
+export async function cancelMyOrder(orderId) {
+  const { data } = await api.post(`/orders/${orderId}/cancel`);
+  return data;
+}
+
+export async function createOrder(orderPayload, idempotencyKey, reservationIds = []) {
+  const payload = reservationIds.length
+    ? { ...orderPayload, reservation_ids: reservationIds }
+    : orderPayload;
+  const { data } = await api.post('/orders', payload, {
     headers: { 'Idempotency-Key': idempotencyKey },
+  });
+  return data;
+}
+
+export async function createReservation(payload) {
+  const { data } = await api.post('/reservations', payload);
+  return data;
+}
+
+export async function simulatePayment(orderId, eventType) {
+  const { data } = await api.post(`/orders/${orderId}/simulate-payment`, {
+    event_type: eventType,
   });
   return data;
 }
@@ -47,4 +89,9 @@ export async function createOrder(orderPayload, idempotencyKey) {
 export async function updateOrderStatus(orderId, status) {
   const { data } = await api.patch(`/orders/${orderId}/status`, { status });
   return data;
+}
+
+export async function createAdminStreamTicket() {
+  const { data } = await api.post('/admin/stream-ticket');
+  return data.ticket;
 }
