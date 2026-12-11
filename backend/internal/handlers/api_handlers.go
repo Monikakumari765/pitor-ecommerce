@@ -101,6 +101,7 @@ func NewAPIHandlers(pool *pgxpool.Pool, brokers ...*services.EventBroker) *APIHa
 func (handlers *APIHandlers) RegisterRoutes(router gin.IRouter) {
 	api := router.Group("/api")
 	admin := api.Group("/admin", middleware.AuthRequired(), middleware.AdminOnly())
+	admin.GET("/analytics", handlers.GetAnalytics)
 	admin.GET("/audit-logs", handlers.GetAuditLogs)
 	admin.POST("/products", handlers.CreateProduct)
 	api.GET("/products", handlers.GetProducts)
@@ -112,6 +113,65 @@ func (handlers *APIHandlers) RegisterRoutes(router gin.IRouter) {
 	api.GET("/orders/:id/invoice", middleware.AuthRequired(), handlers.DownloadOrderInvoice)
 	api.POST("/orders/:id/cancel", middleware.AuthRequired(), handlers.CancelMyOrder)
 	api.PATCH("/orders/:id/status", middleware.AuthRequired(), middleware.AdminOnly(), handlers.UpdateOrderStatus)
+}
+
+func (handlers *APIHandlers) GetAnalytics(c *gin.Context) {
+	var result []byte
+	err := handlers.pool.QueryRow(c.Request.Context(), `
+		WITH paid_orders AS NOT MATERIALIZED (
+			SELECT id, created_at, total_amount, discount_amount
+			FROM orders
+			WHERE status IN ('PAID', 'PACKED', 'SHIPPED', 'DELIVERED')
+		),
+		days AS (
+			SELECT CURRENT_DATE - day_offset AS date
+			FROM generate_series(0, 6) AS day_offset
+		),
+		recent_sales AS (
+			SELECT DATE(created_at) AS date, SUM(total_amount) AS revenue
+			FROM paid_orders
+			WHERE created_at >= CURRENT_DATE - 6 AND created_at < CURRENT_DATE + 1
+			GROUP BY DATE(created_at)
+		),
+		daily_revenue AS (
+			SELECT days.date, COALESCE(recent_sales.revenue, 0) AS revenue
+			FROM days LEFT JOIN recent_sales USING (date)
+		),
+		sold_items AS (
+			SELECT p.id AS product_id, p.name, p.category, oi.quantity,
+				oi.quantity * oi.unit_price * CASE WHEN o.discount_amount = 0 THEN 1
+					ELSE o.total_amount / (o.total_amount + o.discount_amount) END AS net_revenue
+			FROM paid_orders AS o
+			JOIN order_items AS oi ON oi.order_id = o.id
+			JOIN products AS p ON p.id = oi.product_id
+		),
+		category_sales AS (
+			SELECT category, SUM(quantity) AS units_sold, ROUND(SUM(net_revenue), 2) AS revenue
+			FROM sold_items
+			GROUP BY category
+		),
+		top_products AS (
+			SELECT product_id, name, SUM(quantity) AS units_sold
+			FROM sold_items
+			GROUP BY product_id, name
+			ORDER BY units_sold DESC, product_id
+			LIMIT 5
+		)
+		SELECT jsonb_build_object(
+			'daily_revenue', (SELECT jsonb_agg(to_jsonb(d) ORDER BY d.date) FROM daily_revenue AS d),
+			'category_sales', COALESCE(
+				(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.units_sold DESC, s.category) FROM category_sales AS s),
+				'[]'::jsonb),
+			'top_products', COALESCE(
+				(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.units_sold DESC, p.product_id) FROM top_products AS p),
+				'[]'::jsonb)
+		)`).Scan(&result)
+	if err != nil {
+		c.Error(fmt.Errorf("load sales analytics: %w", err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "could not load sales analytics"})
+		return
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", result)
 }
 
 func (handlers *APIHandlers) GetAuditLogs(c *gin.Context) {

@@ -135,10 +135,13 @@ All routes are prefixed with `/api`. Request and response bodies use JSON.
 | `POST` | `/admin/stream-ticket` | Create a one-time ticket for the admin event stream | Requires an `ADMIN` bearer token | `200` short-lived ticket |
 | `GET` | `/admin/stream` | Receive live admin events over SSE | Requires a valid one-time `ticket` query parameter | `text/event-stream` |
 | `GET` | `/admin/audit-logs` | List the latest inventory changes with product names and SKUs | Requires an `ADMIN` bearer token | `200` audit log array (up to 100 entries) |
+| `GET` | `/admin/analytics` | Get seven days of revenue, sales by category, and the five best-selling products | Requires an `ADMIN` bearer token | `200` with `daily_revenue`, `category_sales`, and `top_products` |
 | `POST` | `/admin/products` | Create a product, initialize inventory, and record its starting stock | Requires an `ADMIN` bearer token; fields: `sku`, `name`, `category`, `price`, `image_url`, `initial_stock` | `201` created product |
 | `PATCH` | `/orders/{id}/status` | Advance or cancel an order | Requires an `ADMIN` bearer token; `{"status": "PAID"}` | `200` updated order |
 
 Send admin credentials on protected requests as `Authorization: Bearer <token>`. The login and registration response contains `token` and `user` fields.
+
+Login, registration, and order creation each allow a burst of five requests per IP and refill at five requests per minute. Public API routes share a 60-request burst and refill at 60 requests per minute. Rate limits apply per backend instance. Behind a reverse proxy, set `TRUSTED_PROXY_CIDRS` to the comma-separated addresses or networks of your forwarding proxies so the backend can use client IPs from `X-Forwarded-For`.
 
 Example checkout:
 

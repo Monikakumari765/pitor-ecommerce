@@ -19,6 +19,7 @@ import (
 	"github.com/joho/godotenv"
 	"pitor/backend/internal/config"
 	"pitor/backend/internal/handlers"
+	"pitor/backend/internal/middleware"
 	"pitor/backend/internal/services"
 )
 
@@ -51,6 +52,13 @@ func run() error {
 	}()
 
 	router := gin.Default()
+	router.RemoteIPHeaders = []string{"X-Forwarded-For"}
+	proxies := strings.FieldsFunc(os.Getenv("TRUSTED_PROXY_CIDRS"), func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == '\n'
+	})
+	if err := router.SetTrustedProxies(proxies); err != nil {
+		return fmt.Errorf("configure trusted proxies: %w", err)
+	}
 	router.Use(cors.New(cors.Config{
 		AllowOrigins: allowedOrigins(),
 		AllowMethods: []string{
@@ -68,6 +76,7 @@ func run() error {
 			"Idempotency-Key",
 		},
 	}))
+	router.Use(limitAPIRoutes())
 
 	router.GET("/health", func(c *gin.Context) {
 		pingContext, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
@@ -124,6 +133,30 @@ func run() error {
 		return fmt.Errorf("shut down HTTP server: %w", err)
 	}
 	return nil
+}
+
+func limitAPIRoutes() gin.HandlerFunc {
+	standard := middleware.RateLimitMiddleware(60.0/60, 60)
+	strict := map[string]gin.HandlerFunc{
+		"/api/auth/login":    middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/auth/register": middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/orders":        middleware.RateLimitMiddleware(5.0/60, 5),
+	}
+	return func(c *gin.Context) {
+		path := c.FullPath()
+		if c.Request.Method == http.MethodPost {
+			if limit := strict[path]; limit != nil {
+				limit(c)
+				return
+			}
+		}
+		if strings.HasPrefix(path, "/api/") &&
+			!strings.HasPrefix(path, "/api/admin/") && !strings.HasPrefix(path, "/api/webhooks/") {
+			standard(c)
+			return
+		}
+		c.Next()
+	}
 }
 
 func allowedOrigins() []string {

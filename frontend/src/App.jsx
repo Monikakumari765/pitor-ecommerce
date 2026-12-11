@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import HomePage from './pages/store/HomePage';
 import CartPage from './pages/store/CartPage';
 import CheckoutPage from './pages/store/CheckoutPage';
-import AdminDashboard from './pages/admin/AdminDashboard';
 import LoginPage from './pages/store/LoginPage';
 import MyOrdersPage from './pages/store/MyOrdersPage';
 import { fetchOrders, fetchProducts } from './services/api';
+
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 
 function App() {
   const [authUser, setAuthUser] = useState(() => {
@@ -174,11 +175,13 @@ function App() {
           path="/admin"
           element={
             authUser?.role === 'ADMIN' ? (
-              <AdminDashboard
-                products={products}
-                orders={orders}
-                refreshData={refreshData}
-              />
+              <Suspense fallback={<p role="status" className="p-8 text-sm text-gray-600">Loading dashboard…</p>}>
+                <AdminDashboard
+                  products={products}
+                  orders={orders}
+                  refreshData={refreshData}
+                />
+              </Suspense>
             ) : (
               <Navigate to="/login" replace />
             )

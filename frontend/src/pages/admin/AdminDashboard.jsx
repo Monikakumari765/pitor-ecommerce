@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   Activity,
   Archive,
@@ -21,6 +22,7 @@ import {
 import {
   createProduct as requestCreateProduct,
   createAdminStreamTicket,
+  fetchAdminAnalytics,
   fetchAuditLogs,
   restockProduct as requestRestock,
   updateOrderStatus as requestOrderStatus,
@@ -46,7 +48,16 @@ const EMPTY_PRODUCT_FORM = {
   initial_stock: '',
 };
 
-const formatCurrency = (amount) => `$${Number(amount || 0).toFixed(2)}`;
+const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+const formatCurrency = (amount) => currency.format(Number(amount || 0));
+const formatCompactCurrency = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+}).format;
+const weekday = new Intl.DateTimeFormat('en-IN', { weekday: 'short', timeZone: 'UTC' });
+const calendarDate = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'UTC' });
 const formatCSVValue = (value) => {
   const text = String(value ?? '');
   const safeText = /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text;
@@ -92,6 +103,121 @@ function StatusBadge({ status }) {
     <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${styles[status] ?? 'bg-gray-100 text-gray-700'}`}>
       {status}
     </span>
+  );
+}
+
+function CategorySalesTooltip({ active, payload }) {
+  const category = payload?.[0]?.payload;
+  if (!active || !category) return null;
+  return (
+    <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 shadow-md">
+      <p className="font-semibold text-gray-900">{category.category}</p>
+      <p>{category.units_sold.toLocaleString('en-IN')} units sold</p>
+      <p>{formatCurrency(category.revenue)} revenue</p>
+    </div>
+  );
+}
+
+function DashboardAnalytics({ orders }) {
+  const [analytics, setAnalytics] = useState(null);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchAdminAnalytics(controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setAnalytics(result);
+          setError('');
+        }
+      })
+      .catch((requestError) => {
+        if (!controller.signal.aborted) {
+          setError(requestError.response?.data?.error || 'Could not load sales analytics.');
+        }
+      });
+    return () => controller.abort();
+  }, [orders, attempt]);
+
+  return (
+    <section aria-label="Sales analytics" className="mb-8">
+      {error && (
+        <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {error}{' '}
+          <button
+            type="button"
+            className="font-semibold underline"
+            onClick={() => {
+              setError('');
+              setAttempt((value) => value + 1);
+            }}
+          >
+            Retry
+          </button>
+        </p>
+      )}
+      {!analytics && !error && (
+        <p role="status" className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-600">
+          Loading sales analytics…
+        </p>
+      )}
+      {analytics && (
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+          <section aria-labelledby="daily-revenue-heading" className="min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+            <h2 id="daily-revenue-heading" className="font-bold text-gray-900">7-Day Revenue</h2>
+            <p className="mt-1 text-sm text-gray-500">Paid order totals by order date</p>
+            <div className="mt-5 h-64">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <AreaChart data={analytics.daily_revenue} margin={{ top: 8, right: 12, left: 0, bottom: 0 }} accessibilityLayer>
+                  <defs>
+                    <linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1">
+                      <stop offset="0%" stopColor="#2563eb" stopOpacity={0.32} />
+                      <stop offset="100%" stopColor="#2563eb" stopOpacity={0.03} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} stroke="#e5e7eb" strokeDasharray="4 4" />
+                  <XAxis dataKey="date" tickFormatter={(date) => weekday.format(new Date(date))} tickLine={false} axisLine={false} tick={{ fill: '#4b5563', fontSize: 12 }} />
+                  <YAxis width={62} tickFormatter={formatCompactCurrency} tickLine={false} axisLine={false} tick={{ fill: '#4b5563', fontSize: 12 }} />
+                  <Tooltip
+                    labelFormatter={(date) => calendarDate.format(new Date(date))}
+                    formatter={(value) => [formatCurrency(value), 'Revenue']}
+                  />
+                  <Area type="monotone" dataKey="revenue" stroke="#2563eb" strokeWidth={2} fill="url(#revenue-fill)" isAnimationActive={false} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+          <section aria-labelledby="category-sales-heading" className="min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+            <h2 id="category-sales-heading" className="font-bold text-gray-900">Sales by Category</h2>
+            <p className="mt-1 text-sm text-gray-500">Units sold across all paid orders</p>
+            {analytics.category_sales.length === 0 ? (
+              <p className="flex h-64 items-center text-sm text-gray-500">Category sales will appear after the first paid order.</p>
+            ) : (
+              <div className="mt-5" style={{ height: Math.max(256, analytics.category_sales.length * 32 + 40) }}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                  <BarChart data={analytics.category_sales} layout="vertical" margin={{ top: 4, right: 12, left: 0, bottom: 0 }} accessibilityLayer>
+                    <CartesianGrid horizontal={false} stroke="#e5e7eb" strokeDasharray="4 4" />
+                    <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: '#4b5563', fontSize: 12 }} />
+                    <YAxis
+                      type="category"
+                      dataKey="category"
+                      width={110}
+                      tickFormatter={(name) => (name.length > 16 ? `${name.slice(0, 15)}…` : name)}
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fill: '#4b5563', fontSize: 12 }}
+                    />
+                    <Tooltip content={<CategorySalesTooltip />} cursor={{ fill: '#f1f5f9' }} />
+                    <Bar dataKey="units_sold" name="Units sold" fill="#0d9488" radius={[0, 4, 4, 0]} maxBarSize={22} isAnimationActive={false} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -435,6 +561,8 @@ export default function AdminDashboard({
           ))}
         </section>
         )}
+
+        {showDashboard && <DashboardAnalytics orders={orders} />}
 
         {showDashboard && (
           <div className="mb-8 grid grid-cols-1 gap-6 xl:grid-cols-2">

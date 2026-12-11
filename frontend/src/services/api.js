@@ -44,6 +44,11 @@ export async function fetchAuditLogs() {
   return data;
 }
 
+export async function fetchAdminAnalytics(signal) {
+  const { data } = await api.get('/admin/analytics', { signal });
+  return data;
+}
+
 export async function createProduct(payload) {
   const { data } = await api.post('/admin/products', payload);
   return data;
