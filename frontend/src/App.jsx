@@ -133,11 +133,14 @@ function App() {
           path="/"
           element={
             <HomePage
+              key={authUser?.id ?? 'guest'}
+              authUser={authUser}
               searchQuery={searchQuery}
               submittedSearchQuery={submittedSearchQuery}
               addToCart={addToCart}
               products={products}
               isLoading={isLoading}
+              refreshProducts={refreshData}
             />
           }
         />

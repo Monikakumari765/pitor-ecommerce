@@ -34,6 +34,26 @@ export async function fetchProducts(filters = {}) {
   return data;
 }
 
+export async function fetchProductReviews(productId, signal) {
+  const { data } = await api.get(`/products/${productId}/reviews`, { signal });
+  return data;
+}
+
+export async function saveProductReview(productId, review) {
+  const { data } = await api.post(`/products/${productId}/reviews`, review);
+  return data;
+}
+
+export async function fetchWishlist(signal) {
+  const { data } = await api.get('/wishlist', { signal });
+  return data;
+}
+
+export async function toggleWishlist(productId) {
+  const { data } = await api.post(`/wishlist/${productId}/toggle`);
+  return data;
+}
+
 export async function restockProduct(productId, quantity) {
   const { data } = await api.post(`/inventory/${productId}/restock`, { quantity });
   return data;

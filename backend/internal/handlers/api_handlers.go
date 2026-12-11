@@ -36,7 +36,19 @@ type Product struct {
 	ImageURL       string  `json:"image_url"`
 	AvailableStock int     `json:"available_stock"`
 	ReservedStock  int     `json:"reserved_stock"`
+	AvgRating      float64 `json:"avg_rating"`
+	ReviewCount    int64   `json:"review_count"`
 }
+
+const productColumns = `p.id, p.sku, p.name, p.category, p.price, p.image_url,
+	i.available_stock, i.reserved_stock, COALESCE(reviews.avg_rating, 0)::float8,
+	COALESCE(reviews.review_count, 0)`
+
+const productReviewTotals = `LEFT JOIN (
+	SELECT product_id, AVG(rating) AS avg_rating, COUNT(id) AS review_count
+	FROM product_reviews
+	GROUP BY product_id
+) AS reviews ON reviews.product_id = p.id`
 
 type RestockRequest struct {
 	Quantity int `json:"quantity"`
@@ -349,14 +361,14 @@ func (handlers *APIHandlers) GetProducts(c *gin.Context) {
 
 	rows, err := handlers.pool.Query(
 		c.Request.Context(),
-		fmt.Sprintf(`SELECT p.id, p.sku, p.name, p.category, p.price, p.image_url,
-		        i.available_stock, i.reserved_stock
+		fmt.Sprintf(`SELECT %s
 		 FROM products AS p
 		 JOIN inventory AS i ON i.product_id = p.id
+		 %s
 		 WHERE ($1 = '' OR p.name ILIKE $2 OR p.sku ILIKE $2 OR p.category ILIKE $2)
 		   AND ($3 = '' OR p.category = $3)
 		   AND (NOT $4 OR i.available_stock > 0)
-		 ORDER BY %s`, orderBy),
+		 ORDER BY %s`, productColumns, productReviewTotals, orderBy),
 		search,
 		searchPattern,
 		category,
@@ -367,34 +379,24 @@ func (handlers *APIHandlers) GetProducts(c *gin.Context) {
 		c.JSON(500, gin.H{"error": "could not load products"})
 		return
 	}
-	defer rows.Close()
-
-	products := make([]Product, 0)
-	for rows.Next() {
-		var product Product
-		if err := rows.Scan(
-			&product.ID,
-			&product.SKU,
-			&product.Name,
-			&product.Category,
-			&product.Price,
-			&product.ImageURL,
-			&product.AvailableStock,
-			&product.ReservedStock,
-		); err != nil {
-			c.Error(fmt.Errorf("scan product: %w", err))
-			c.JSON(500, gin.H{"error": "could not load products"})
-			return
-		}
-		products = append(products, product)
-	}
-	if err := rows.Err(); err != nil {
-		c.Error(fmt.Errorf("iterate products: %w", err))
+	products, err := pgx.CollectRows(rows, scanProduct)
+	if err != nil {
+		c.Error(fmt.Errorf("read products: %w", err))
 		c.JSON(500, gin.H{"error": "could not load products"})
 		return
 	}
 
 	c.JSON(200, products)
+}
+
+func scanProduct(row pgx.CollectableRow) (Product, error) {
+	var product Product
+	err := row.Scan(
+		&product.ID, &product.SKU, &product.Name, &product.Category,
+		&product.Price, &product.ImageURL, &product.AvailableStock, &product.ReservedStock,
+		&product.AvgRating, &product.ReviewCount,
+	)
+	return product, err
 }
 
 func (handlers *APIHandlers) RestockInventory(c *gin.Context) {

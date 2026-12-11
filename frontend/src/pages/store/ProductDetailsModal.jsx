@@ -1,0 +1,221 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { BadgeCheck, X } from 'lucide-react';
+import { fetchProductReviews, saveProductReview } from '../../services/api';
+
+const ratings = [1, 2, 3, 4, 5];
+const formatReviewDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format;
+
+export default function ProductDetailsModal({ product, authUser, onClose, onReviewSaved }) {
+  const dialogRef = useRef(null);
+  const [reviews, setReviews] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  const userId = authUser?.id;
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchProductReviews(product.id, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        const ownReview = result.find((review) => review.user_id === userId);
+        setReviews(result);
+        setRating(ownReview?.rating ?? 0);
+        setComment(ownReview?.comment ?? '');
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadError('Could not load reviews.');
+      });
+    return () => controller.abort();
+  }, [loadAttempt, product.id, userId]);
+
+  const ownReview = reviews?.find((review) => review.user_id === userId);
+  const count = reviews?.length ?? product.review_count ?? 0;
+  const average = reviews?.length
+    ? reviews.reduce((total, review) => total + review.rating, 0) / reviews.length
+    : Number(product.avg_rating ?? 0);
+
+  const submitReview = async (event) => {
+    event.preventDefault();
+    if (isSaving || !reviews || !rating) return;
+    setIsSaving(true);
+    setSaveError('');
+    setSaved(false);
+    try {
+      const review = await saveProductReview(product.id, { rating, comment });
+      setReviews((current) => (
+        ownReview ? current.map((entry) => (entry.id === review.id ? review : entry)) : [review, ...current]
+      ));
+      setComment(review.comment);
+      setSaved(true);
+      void onReviewSaved?.();
+    } catch (error) {
+      setSaveError(error.response?.data?.error || 'Could not save your review. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="product-details-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!isSaving) onClose();
+      }}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl backdrop:bg-slate-950/60"
+    >
+      <header className="flex items-start justify-between border-b border-gray-200 px-5 py-5 sm:px-7">
+        <div className="min-w-0">
+          <p className="text-sm text-gray-500">{product.category}</p>
+          <h2 id="product-details-title" className="mt-1 break-words text-2xl font-bold text-gray-900">
+            {product.name}
+          </h2>
+          <p className="mt-2 text-sm text-gray-600">
+            <span className="font-semibold text-gray-900">${Number(product.price).toFixed(2)}</span>
+            <span aria-hidden="true" className="mx-2 text-gray-300">·</span>
+            {count > 0 ? (
+              <>
+                <span aria-hidden="true" className="text-amber-500">★</span>{' '}
+                {average.toFixed(1)} out of 5 ({count} {count === 1 ? 'review' : 'reviews'})
+              </>
+            ) : 'No reviews yet'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={isSaving}
+          aria-label="Close product details"
+          className="ml-2 shrink-0 rounded-lg p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-50"
+        >
+          <X aria-hidden="true" className="h-5 w-5" />
+        </button>
+      </header>
+
+      <div className="space-y-6 px-5 py-5 sm:px-7">
+        {!authUser ? (
+          <p className="rounded-xl bg-gray-50 p-4 text-sm text-gray-700">
+            <Link to="/login" className="font-semibold text-blue-700 underline">Sign in</Link> to review a product you’ve purchased.
+          </p>
+        ) : reviews && (
+          <form onSubmit={submitReview} className="space-y-3 rounded-xl border border-gray-200 bg-gray-50 p-4">
+            <h3 className="font-bold text-gray-900">{ownReview ? 'Edit your review' : 'Write a review'}</h3>
+            {!ownReview && (
+              <p className="text-sm text-gray-600">Use the account email from your paid order to leave a verified review.</p>
+            )}
+            <fieldset disabled={isSaving}>
+              <legend className="text-sm font-medium text-gray-700">Rating</legend>
+              <div className="mt-1 flex gap-1">
+                {ratings.map((value) => (
+                  <label key={value} className="cursor-pointer">
+                    <input
+                      type="radio"
+                      name="product-review-rating"
+                      value={value}
+                      checked={rating === value}
+                      onChange={() => {
+                        setRating(value);
+                        setSaved(false);
+                      }}
+                      required
+                      className="peer sr-only"
+                    />
+                    <span className="sr-only">{value} {value === 1 ? 'star' : 'stars'}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`block rounded-md px-2 py-1 text-2xl leading-none hover:bg-amber-100 peer-focus-visible:outline-2 peer-focus-visible:outline-blue-600 ${value <= rating ? 'text-amber-500' : 'text-gray-400'}`}
+                    >
+                      {value <= rating ? '★' : '☆'}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label className="block text-sm font-medium text-gray-700">
+              Comment (optional)
+              <textarea
+                rows={3}
+                maxLength={2000}
+                value={comment}
+                disabled={isSaving}
+                onChange={(event) => {
+                  setComment(event.target.value);
+                  setSaved(false);
+                }}
+                className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900"
+              />
+            </label>
+            {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={isSaving || rating === 0}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {isSaving ? 'Saving…' : ownReview ? 'Update review' : 'Submit review'}
+              </button>
+              {saved && <p role="status" className="text-sm font-medium text-green-700">Review saved.</p>}
+            </div>
+          </form>
+        )}
+
+        <section aria-labelledby="product-reviews-title">
+          <h3 id="product-reviews-title" className="text-lg font-bold text-gray-900">Customer reviews</h3>
+          {loadError ? (
+            <p role="alert" className="mt-3 text-sm text-red-700">
+              {loadError}{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setLoadError('');
+                  setLoadAttempt((attempt) => attempt + 1);
+                }}
+                className="font-semibold underline"
+              >
+                Retry
+              </button>
+            </p>
+          ) : !reviews ? (
+            <p role="status" className="mt-3 text-sm text-gray-600">Loading reviews…</p>
+          ) : reviews.length === 0 ? (
+            <p className="mt-3 text-sm text-gray-600">No customer reviews yet.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-gray-200">
+              {reviews.map((review) => (
+                <li key={review.id} className="py-4">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <p className="break-all text-sm font-semibold text-gray-900">{review.user_name}</p>
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700">
+                      <BadgeCheck aria-hidden="true" className="h-4 w-4" /> Verified buyer
+                    </span>
+                    <time dateTime={review.created_at} className="text-xs text-gray-500">
+                      {formatReviewDate(new Date(review.created_at))}
+                    </time>
+                  </div>
+                  <p className="mt-1 text-sm" aria-label={`Rated ${review.rating} out of 5`}>
+                    <span aria-hidden="true" className="text-amber-500">{'★'.repeat(review.rating)}</span>
+                    <span aria-hidden="true" className="text-gray-400">{'☆'.repeat(5 - review.rating)}</span>
+                  </p>
+                  {review.comment && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-700">{review.comment}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </dialog>
+  );
+}

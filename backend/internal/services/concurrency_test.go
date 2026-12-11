@@ -273,6 +273,7 @@ func integrationTestPool(t *testing.T) *pgxpool.Pool {
 		"003_coupons.sql",
 		"003_processed_webhooks.sql",
 		"004_razorpay_payments.sql",
+		"004_reviews_wishlist.sql",
 	} {
 		migrationPath := "../../migrations/" + migrationName
 		migration, err := os.ReadFile(migrationPath)
