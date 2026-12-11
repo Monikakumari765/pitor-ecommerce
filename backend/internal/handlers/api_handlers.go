@@ -28,24 +28,26 @@ type APIHandlers struct {
 }
 
 type Product struct {
-	ID             int     `json:"id"`
-	SKU            string  `json:"sku"`
-	Name           string  `json:"name"`
-	Category       string  `json:"category"`
-	Price          float64 `json:"price"`
-	ImageURL       string  `json:"image_url"`
-	AvailableStock int     `json:"available_stock"`
-	ReservedStock  int     `json:"reserved_stock"`
-	AvgRating      float64 `json:"avg_rating"`
-	ReviewCount    int64   `json:"review_count"`
+	ID                int     `json:"id"`
+	SKU               string  `json:"sku"`
+	Name              string  `json:"name"`
+	Category          string  `json:"category"`
+	Price             float64 `json:"price"`
+	ImageURL          string  `json:"image_url"`
+	AvailableStock    int     `json:"available_stock"`
+	ReservedStock     int     `json:"reserved_stock"`
+	AvgRating         float64 `json:"avg_rating"`
+	ReviewCount       int64   `json:"review_count"`
+	SampleReviewCount int64   `json:"sample_review_count"`
 }
 
 const productColumns = `p.id, p.sku, p.name, p.category, p.price, p.image_url,
-	i.available_stock, i.reserved_stock, COALESCE(reviews.avg_rating, 0)::float8,
-	COALESCE(reviews.review_count, 0)`
+	i.available_stock, i.reserved_stock, COALESCE(reviews.avg_rating, 0)::float8 AS avg_rating,
+	COALESCE(reviews.review_count, 0) AS review_count, COALESCE(reviews.sample_review_count, 0)`
 
 const productReviewTotals = `LEFT JOIN (
-	SELECT product_id, AVG(rating) AS avg_rating, COUNT(id) AS review_count
+	SELECT product_id, AVG(rating) AS avg_rating, COUNT(id) AS review_count,
+		COUNT(*) FILTER (WHERE is_sample) AS sample_review_count
 	FROM product_reviews
 	GROUP BY product_id
 ) AS reviews ON reviews.product_id = p.id`
@@ -357,6 +359,8 @@ func (handlers *APIHandlers) GetProducts(c *gin.Context) {
 		orderBy = "p.price DESC, p.id ASC"
 	case "stock_asc":
 		orderBy = "i.available_stock ASC, p.id ASC"
+	case "top_rated":
+		orderBy = "avg_rating DESC, review_count DESC, p.id ASC"
 	}
 
 	rows, err := handlers.pool.Query(
@@ -394,7 +398,7 @@ func scanProduct(row pgx.CollectableRow) (Product, error) {
 	err := row.Scan(
 		&product.ID, &product.SKU, &product.Name, &product.Category,
 		&product.Price, &product.ImageURL, &product.AvailableStock, &product.ReservedStock,
-		&product.AvgRating, &product.ReviewCount,
+		&product.AvgRating, &product.ReviewCount, &product.SampleReviewCount,
 	)
 	return product, err
 }

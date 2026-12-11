@@ -34,9 +34,10 @@ type ProductReview struct {
 	Rating    int       `json:"rating"`
 	Comment   string    `json:"comment"`
 	CreatedAt time.Time `json:"created_at"`
+	IsSample  bool      `json:"is_sample"`
 }
 
-const reviewColumns = "id, product_id, user_id, user_name, rating, comment, created_at"
+const reviewColumns = "id, product_id, user_id, user_name, rating, comment, created_at, is_sample"
 
 func NewSocialHandlers(pool *pgxpool.Pool) *SocialHandlers {
 	return &SocialHandlers{pool: pool}
@@ -202,7 +203,7 @@ func (handlers *SocialHandlers) ToggleWishlist(c *gin.Context) {
 func scanReview(row pgx.CollectableRow) (ProductReview, error) {
 	var review ProductReview
 	err := row.Scan(&review.ID, &review.ProductID, &review.UserID, &review.UserName,
-		&review.Rating, &review.Comment, &review.CreatedAt)
+		&review.Rating, &review.Comment, &review.CreatedAt, &review.IsSample)
 	return review, err
 }
 

@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Minus, Plus, Trash2, ShoppingBag, ArrowLeft } from 'lucide-react';
+import ProductImage from '../../components/ProductImage';
+import { formatRupees } from '../../utils/currency';
 
 export default function CartPage({ cart = [], updateQuantity, removeFromCart }) {
   const subtotal = cart.reduce(
@@ -33,13 +35,11 @@ export default function CartPage({ cart = [], updateQuantity, removeFromCart }) 
           <section className="lg:col-span-2 space-y-4">
             {cart.map((item) => (
               <article key={item.id} className="bg-white border border-gray-200 rounded-xl p-4 flex items-center gap-4">
-                <div className="w-20 h-20 shrink-0 bg-gray-50 rounded-lg flex items-center justify-center text-4xl">
-                  {item.image}
-                </div>
+                <ProductImage src={item.image_url} className="h-20 w-20 shrink-0 rounded-lg" />
                 <div className="flex-1 min-w-0">
                   <p className="text-xs text-gray-500">{item.category}</p>
                   <h2 className="font-semibold text-gray-900">{item.name}</h2>
-                  <p className="text-sm font-bold text-gray-900 mt-1">${item.price.toFixed(2)}</p>
+                  <p className="text-sm font-bold text-gray-900 mt-1">{formatRupees(item.price)}</p>
                 </div>
                 <div className="flex items-center border border-gray-300 rounded-lg">
                   <button
@@ -77,15 +77,15 @@ export default function CartPage({ cart = [], updateQuantity, removeFromCart }) 
             <div className="space-y-3 text-sm">
               <div className="flex justify-between text-gray-600">
                 <span>Subtotal</span>
-                <span>${subtotal.toFixed(2)}</span>
+                <span>{formatRupees(subtotal)}</span>
               </div>
               <div className="flex justify-between text-gray-600">
                 <span>Shipping</span>
-                <span>{shipping === 0 ? 'Free' : `$${shipping.toFixed(2)}`}</span>
+                <span>{shipping === 0 ? 'Free' : formatRupees(shipping)}</span>
               </div>
               <div className="border-t border-gray-200 pt-3 flex justify-between font-bold text-gray-900 text-base">
                 <span>Total</span>
-                <span>${total.toFixed(2)}</span>
+                <span>{formatRupees(total)}</span>
               </div>
             </div>
             <Link

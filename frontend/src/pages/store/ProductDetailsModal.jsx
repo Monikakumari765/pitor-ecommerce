@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, X } from 'lucide-react';
+import ProductImage from '../../components/ProductImage';
 import { fetchProductReviews, saveProductReview } from '../../services/api';
+import { formatRupees } from '../../utils/currency';
 
 const ratings = [1, 2, 3, 4, 5];
 const formatReviewDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format;
@@ -41,6 +43,7 @@ export default function ProductDetailsModal({ product, authUser, onClose, onRevi
   }, [loadAttempt, product.id, userId]);
 
   const ownReview = reviews?.find((review) => review.user_id === userId);
+  const includesSampleReviews = reviews?.some((review) => review.is_sample);
   const count = reviews?.length ?? product.review_count ?? 0;
   const average = reviews?.length
     ? reviews.reduce((total, review) => total + review.rating, 0) / reviews.length
@@ -75,24 +78,26 @@ export default function ProductDetailsModal({ product, authUser, onClose, onRevi
         event.preventDefault();
         if (!isSaving) onClose();
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl backdrop:bg-slate-950/60"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl backdrop:bg-slate-950/60"
     >
       <header className="flex items-start justify-between border-b border-gray-200 px-5 py-5 sm:px-7">
-        <div className="min-w-0">
-          <p className="text-sm text-gray-500">{product.category}</p>
-          <h2 id="product-details-title" className="mt-1 break-words text-2xl font-bold text-gray-900">
-            {product.name}
-          </h2>
-          <p className="mt-2 text-sm text-gray-600">
-            <span className="font-semibold text-gray-900">${Number(product.price).toFixed(2)}</span>
-            <span aria-hidden="true" className="mx-2 text-gray-300">·</span>
-            {count > 0 ? (
-              <>
-                <span aria-hidden="true" className="text-amber-500">★</span>{' '}
-                {average.toFixed(1)} out of 5 ({count} {count === 1 ? 'review' : 'reviews'})
-              </>
-            ) : 'No reviews yet'}
-          </p>
+        <div className="flex min-w-0 items-center gap-4">
+          <ProductImage src={product.image_url} className="h-20 w-20 shrink-0 rounded-xl sm:h-28 sm:w-28" />
+          <div className="min-w-0">
+            <p className="text-sm text-gray-500">{product.category}</p>
+            <h2 id="product-details-title" className="mt-1 break-words text-xl font-bold text-gray-900 sm:text-2xl">
+              {product.name}
+            </h2>
+            <p className="mt-2 font-semibold text-gray-900">{formatRupees(product.price)}</p>
+            <p className="mt-1 text-sm text-gray-600">
+              {count > 0 ? (
+                <>
+                  <span aria-hidden="true" className="text-amber-500">★</span>{' '}
+                  {average.toFixed(1)} out of 5 · {count} {count === 1 ? 'review' : 'reviews'}
+                </>
+              ) : 'No reviews yet'}
+            </p>
+          </div>
         </div>
         <button
           type="button"
@@ -105,7 +110,7 @@ export default function ProductDetailsModal({ product, authUser, onClose, onRevi
         </button>
       </header>
 
-      <div className="space-y-6 px-5 py-5 sm:px-7">
+      <div className="grid items-start gap-6 px-5 py-5 sm:px-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         {!authUser ? (
           <p className="rounded-xl bg-gray-50 p-4 text-sm text-gray-700">
             <Link to="/login" className="font-semibold text-blue-700 underline">Sign in</Link> to review a product you’ve purchased.
@@ -172,8 +177,9 @@ export default function ProductDetailsModal({ product, authUser, onClose, onRevi
           </form>
         )}
 
-        <section aria-labelledby="product-reviews-title">
+        <section aria-labelledby="product-reviews-title" className={reviews || !authUser ? '' : 'md:col-span-2'}>
           <h3 id="product-reviews-title" className="text-lg font-bold text-gray-900">Customer reviews</h3>
+          {includesSampleReviews && <p className="mt-1 text-sm text-gray-500">The overall rating includes sample reviews.</p>}
           {loadError ? (
             <p role="alert" className="mt-3 text-sm text-red-700">
               {loadError}{' '}
@@ -198,9 +204,13 @@ export default function ProductDetailsModal({ product, authUser, onClose, onRevi
                 <li key={review.id} className="py-4">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <p className="break-all text-sm font-semibold text-gray-900">{review.user_name}</p>
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700">
-                      <BadgeCheck aria-hidden="true" className="h-4 w-4" /> Verified buyer
-                    </span>
+                    {review.is_sample ? (
+                      <span className="text-xs font-medium text-slate-600">Sample review</span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700">
+                        <BadgeCheck aria-hidden="true" className="h-4 w-4" /> Verified buyer
+                      </span>
+                    )}
                     <time dateTime={review.created_at} className="text-xs text-gray-500">
                       {formatReviewDate(new Date(review.created_at))}
                     </time>

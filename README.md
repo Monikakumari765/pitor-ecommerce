@@ -88,7 +88,7 @@ Requirements: Go 1.23+, Node.js with npm, and PostgreSQL.
    go run ./cmd/server
    ```
 
-   The server applies `migrations/001_init_schema.sql` at startup. Leave it running in a terminal.
+   The server applies the migrations at startup. The catalog includes 21 seeded products with Unsplash photos and labeled sample reviews. Leave the server running in a terminal.
 
 4. In another terminal, install frontend dependencies and start Vite:
 
@@ -120,7 +120,7 @@ All routes are prefixed with `/api`. Request and response bodies use JSON.
 | --- | --- | --- | --- | --- |
 | `POST` | `/auth/register` | Create a customer account | `{"name":"Avery Customer","email":"avery@example.com","password":"example-password"}` | `201` token and user |
 | `POST` | `/auth/login` | Sign in | `{"email":"avery@example.com","password":"example-password"}` | `200` token and user |
-| `GET` | `/products` | List/filter products and current inventory | Optional `search`, `category`, `in_stock=true`, and `sort=price_asc|price_desc|stock_asc` query parameters | `200` filtered product array |
+| `GET` | `/products` | List/filter products, inventory, and ratings | Optional `search`, `category`, `in_stock=true`, and `sort=price_asc\|price_desc\|stock_asc\|top_rated` query parameters | `200` filtered product array |
 | `POST` | `/reservations` | Hold cart inventory for ten minutes | `{"customer_email":"avery@example.com","items":[{"product_id":1,"quantity":1}]}` | `201` reservation ID(s) and expiration |
 | `POST` | `/inventory/{productId}/restock` | Add available stock | Requires an `ADMIN` bearer token; `{"quantity": 10}` | `200` updated inventory |
 | `GET` | `/orders` | List orders with their items | No body | `200` order array |

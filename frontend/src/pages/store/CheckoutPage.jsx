@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, CreditCard, LockKeyhole } from 'lucide-react';
+import ProductImage from '../../components/ProductImage';
 import RazorpayMockModal from '../../components/RazorpayMockModal';
 import {
   authorizeMockRazorpayPayment,
@@ -10,14 +11,10 @@ import {
   validateCoupon,
   verifyRazorpayPayment,
 } from '../../services/api';
+import { formatRupees } from '../../utils/currency';
 
 const inputClassName =
   'w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
-
-const formatRupees = new Intl.NumberFormat('en-IN', {
-  style: 'currency',
-  currency: 'INR',
-}).format;
 
 let razorpayScriptPromise;
 
@@ -590,9 +587,7 @@ export default function CheckoutPage({
             <div className="mt-4 divide-y divide-gray-100">
               {cart.map((item) => (
                 <div key={item.id} className="flex items-center gap-4 py-4 first:pt-0 last:pb-0">
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-gray-50 text-3xl">
-                    {item.image || item.image_url || '🛍️'}
-                  </div>
+                  <ProductImage src={item.image_url} className="h-16 w-16 shrink-0 rounded-lg" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-gray-900">{item.name}</p>
                     <p className="mt-1 text-sm text-gray-500">Quantity: {item.quantity}</p>

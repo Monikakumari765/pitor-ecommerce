@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Heart, Truck, ShieldCheck, RotateCcw } from 'lucide-react';
+import ProductImage from '../../components/ProductImage';
 import { fetchProducts, fetchWishlist, toggleWishlist } from '../../services/api';
+import { formatRupees } from '../../utils/currency';
 import ProductDetailsModal from './ProductDetailsModal';
 
 const CATEGORIES = [
@@ -11,15 +13,8 @@ const CATEGORIES = [
   'Home & Living',
   'Beauty & Personal Care',
   'Sports & Outdoors',
+  'Books & Workspace',
 ];
-
-const categoryImages = {
-  Electronics: '🎧',
-  Fashion: '🎒',
-  'Home & Living': '💡',
-  'Beauty & Personal Care': '🧴',
-  'Sports & Outdoors': '👟',
-};
 
 export default function HomePage({
   authUser,
@@ -134,7 +129,7 @@ export default function HomePage({
   }, [categoryFilter, filtersKey, products, searchFilter, selectedSort]);
 
   const trustBadges = [
-    { icon: Truck, title: 'Free Shipping', text: 'On orders over $50' },
+    { icon: Truck, title: 'Free Shipping', text: 'On orders over ₹50' },
     { icon: ShieldCheck, title: 'Secure Payments', text: '100% protected checkout' },
     { icon: RotateCcw, title: 'Easy Returns', text: '30-day return policy' },
   ];
@@ -206,6 +201,7 @@ export default function HomePage({
                   className="ml-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700"
                 >
                   <option value="">Featured</option>
+                  <option value="top_rated">Top Rated</option>
                   <option value="price_asc">Price: Low to High</option>
                   <option value="price_desc">Price: High to Low</option>
                   <option value="stock_asc">Stock: Low to High</option>
@@ -243,8 +239,6 @@ export default function HomePage({
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
                 {visibleProducts.map((product) => {
                   const stock = product.available_stock ?? 0;
-                  const image =
-                    product.image_url || categoryImages[product.category] || '🛍️';
                   const wishlisted = wishlistIds?.has(product.id) ?? false;
 
                   return (
@@ -252,9 +246,7 @@ export default function HomePage({
                       key={product.id}
                       className="relative bg-white border border-gray-200 rounded-xl p-5"
                     >
-                      <div className="h-36 bg-gray-50 rounded-lg flex items-center justify-center text-6xl">
-                        {image}
-                      </div>
+                      <ProductImage src={product.image_url} className="aspect-[4/3] w-full rounded-lg" />
                       <button
                         type="button"
                         aria-label={`Wishlist ${product.name}`}
@@ -289,10 +281,13 @@ export default function HomePage({
                           ? `${Number(product.avg_rating).toFixed(1)} (${product.review_count})`
                           : 'No reviews yet'}
                       </button>
+                      {product.sample_review_count > 0 && (
+                        <p className="text-xs text-gray-500">Includes sample reviews</p>
+                      )}
                       <div className="flex items-center justify-between mt-3">
                         <div>
                           <p className="font-bold text-gray-900">
-                            ${Number(product.price).toFixed(2)}
+                            {formatRupees(product.price)}
                           </p>
                           <p className={`text-xs ${stock > 0 ? 'text-green-600' : 'text-red-600'}`}>
                             {stock > 0 ? `${stock} in stock` : 'Out of stock'}
@@ -300,7 +295,7 @@ export default function HomePage({
                         </div>
                         <button
                           type="button"
-                          onClick={() => addToCart({ ...product, image })}
+                          onClick={() => addToCart(product)}
                           disabled={stock === 0}
                           className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
