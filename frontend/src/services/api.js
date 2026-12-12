@@ -163,8 +163,8 @@ export async function createAdminStreamTicket() {
   return data.ticket;
 }
 
-export async function fetchDeliveryZone(pincode) {
-  const { data } = await api.get(`/delivery-zones/${encodeURIComponent(pincode)}`);
+export async function fetchDeliveryZone(pincode, signal) {
+  const { data } = await api.get(`/delivery-zones/${encodeURIComponent(pincode)}`, { signal });
   return data;
 }
 

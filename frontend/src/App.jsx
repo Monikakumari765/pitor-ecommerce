@@ -105,6 +105,8 @@ function App() {
     );
   };
 
+  const isChoosingLocation = shopDialog === 'location' || shopDialog === 'cart-location';
+  const closeLocation = () => setShopDialog(shopDialog === 'cart-location' ? 'cart' : null);
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
   const logout = () => {
@@ -126,15 +128,15 @@ function App() {
         authUser={authUser}
         onLogout={logout}
       />
-      {shopDialog === 'location' && (
+      {isChoosingLocation && (
         <DeliveryLocationModal
           deliveryZone={deliveryZone}
           onSelect={(zone) => {
             setDeliveryZone(zone);
-            setShopDialog(null);
+            closeLocation();
             try { localStorage.setItem('pitor_delivery_zone', JSON.stringify(zone)); } catch { /* Location still works for this visit. */ }
           }}
-          onClose={() => setShopDialog(null)}
+          onClose={closeLocation}
         />
       )}
       {shopDialog === 'cart' && (
@@ -143,7 +145,7 @@ function App() {
           products={products}
           deliveryZone={deliveryZone}
           updateQuantity={updateQuantity}
-          onChooseLocation={() => setShopDialog('location')}
+          onChooseLocation={() => setShopDialog('cart-location')}
           onClose={() => setShopDialog(null)}
         />
       )}
@@ -152,28 +154,7 @@ function App() {
           role="alert"
           className="bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-800"
         >
-          {shopDialog === 'location' && (
-        <DeliveryLocationModal
-          deliveryZone={deliveryZone}
-          onSelect={(zone) => {
-            setDeliveryZone(zone);
-            setShopDialog(null);
-            try { localStorage.setItem('pitor_delivery_zone', JSON.stringify(zone)); } catch { /* Location still works for this visit. */ }
-          }}
-          onClose={() => setShopDialog(null)}
-        />
-      )}
-      {shopDialog === 'cart' && (
-        <QuickCartDrawer
-          cart={cart}
-          products={products}
-          deliveryZone={deliveryZone}
-          updateQuantity={updateQuantity}
-          onChooseLocation={() => setShopDialog('location')}
-          onClose={() => setShopDialog(null)}
-        />
-      )}
-      {backendError}
+          {backendError}
           <button
             type="button"
             onClick={refreshData}
