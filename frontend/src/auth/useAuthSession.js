@@ -13,6 +13,15 @@ function readGoogleRedirect() {
   }
 }
 
+function writeGoogleRedirect(destination) {
+  try {
+    if (destination === null) sessionStorage.removeItem(googleRedirectKey);
+    else sessionStorage.setItem(googleRedirectKey, destination);
+  } catch {
+    // Firebase handles redirect persistence. This marker only preserves the destination.
+  }
+}
+
 function readSession() {
   try {
     const token = localStorage.getItem('pitor_token');
@@ -30,8 +39,12 @@ function readSession() {
 }
 
 function forgetSession() {
-  localStorage.removeItem('pitor_token');
-  localStorage.removeItem('pitor_user');
+  try {
+    localStorage.removeItem('pitor_token');
+    localStorage.removeItem('pitor_user');
+  } catch {
+    // Clearing a cached Pitor session is best effort when browser storage is blocked.
+  }
 }
 
 function saveSession({ token, user }) {
@@ -72,9 +85,9 @@ export function useAuthSession() {
   const [googleUser, setGoogleUser] = useState(null);
   const [googleSyncError, setGoogleSyncError] = useState('');
   const [syncAttempt, setSyncAttempt] = useState(0);
-  const [redirectDestination, setRedirectDestination] = useState(readGoogleRedirect);
+  const [redirectDestination] = useState(readGoogleRedirect);
+  const [checkingGoogleRedirect, setCheckingGoogleRedirect] = useState(redirectDestination !== null);
   const [googleRedirect, setGoogleRedirect] = useState(null);
-  const checkingGoogleRedirect = redirectDestination !== null;
   const clearGoogleRedirect = useCallback(() => setGoogleRedirect(null), []);
   const redirectResult = useRef(null);
   const initialUser = useRef(user);
@@ -86,6 +99,7 @@ export function useAuthSession() {
     if (!matching) forgetSession();
     setUser(matching);
     setGoogleUser(firebaseUser);
+    setReady(true);
     setGoogleSyncError('');
     setSyncAttempt((attempt) => attempt + 1);
   }, []);
@@ -96,7 +110,7 @@ export function useAuthSession() {
   }
 
   useEffect(() => {
-    if (!checkingGoogleRedirect) return;
+    if (!firebaseAuth) return;
     const controller = new AbortController();
 
     async function completeRedirect() {
@@ -105,25 +119,29 @@ export function useAuthSession() {
         redirectResult.current ??= getRedirectResult(firebaseAuth);
         const firebaseUser = (await redirectResult.current)?.user;
         if (controller.signal.aborted) return;
-        if (!firebaseUser) {
-          setGoogleRedirect({ error: { code: 'auth/redirect-result-missing', message: 'Firebase returned no Google redirect result.' } });
-          return;
+        if (firebaseUser) {
+          acceptGoogleUser(firebaseUser);
+          setGoogleRedirect({ user: googleProfile(firebaseUser), destination: redirectDestination ?? undefined });
+        } else if (redirectDestination !== null) {
+          const error = { code: 'auth/redirect-result-missing', message: 'Firebase returned no Google redirect result.' };
+          console.error('Google Sign-In Error:', error.code, error.message);
+          setGoogleRedirect({ error });
         }
-        acceptGoogleUser(firebaseUser);
-        setGoogleRedirect({ user: googleProfile(firebaseUser), destination: redirectDestination });
       } catch (error) {
-        if (!controller.signal.aborted) setGoogleRedirect({ error });
+        if (controller.signal.aborted) return;
+        console.error('Google Sign-In Error:', error.code, error.message);
+        setGoogleRedirect({ error });
       } finally {
         if (!controller.signal.aborted) {
-          sessionStorage.removeItem(googleRedirectKey);
-          setRedirectDestination(null);
+          if (redirectDestination !== null) writeGoogleRedirect(null);
+          setCheckingGoogleRedirect(false);
         }
       }
     }
 
     void completeRedirect();
     return () => controller.abort();
-  }, [acceptGoogleUser, checkingGoogleRedirect, redirectDestination]);
+  }, [acceptGoogleUser, redirectDestination]);
 
   useEffect(() => {
     if (!firebaseAuth) {
@@ -186,12 +204,12 @@ export function useAuthSession() {
       } catch (error) {
         if (error.code !== 'auth/popup-blocked') throw error;
         console.error('Google Sign-In Error:', error.code, error.message);
-        sessionStorage.setItem(googleRedirectKey, typeof destination === 'string' ? destination : '');
+        writeGoogleRedirect(typeof destination === 'string' ? destination : '');
         try {
           await signInWithRedirect(firebaseAuth, googleProvider);
-        } finally {
-          // The SDK navigates away on success. A settled call leaves the current page active.
-          sessionStorage.removeItem(googleRedirectKey);
+        } catch (redirectError) {
+          writeGoogleRedirect(null);
+          throw redirectError;
         }
         return null;
       }

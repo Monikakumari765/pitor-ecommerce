@@ -14,6 +14,7 @@ const googleSetupNote = hasFirebaseApiKey
   : 'Google sign-in is not configured. You can still use email and password.';
 
 function googleSignInMessage(error) {
+  const code = error.code || 'auth/unknown';
   const messages = {
     'auth/popup-closed-by-user': 'The Google sign-in window was closed. Try again when ready.',
     'auth/unauthorized-domain': `This domain (${window.location.hostname}) is not authorized in Firebase Console.`,
@@ -23,8 +24,8 @@ function googleSignInMessage(error) {
     'auth/web-storage-unsupported': 'Google sign-in needs browser storage. Allow it for this site or sign in with email.',
     'auth/redirect-result-missing': 'Google sign-in could not finish after returning to Pitor. Allow popups for this site and try again, or sign in with email.',
   };
-  const detail = error.response?.data?.error || messages[error.code] || 'Try again or sign in with email.';
-  return `Google sign-in failed${error.code ? ` (${error.code})` : ''}. ${detail}`;
+  const detail = messages[code] || 'Try again or sign in with email.';
+  return `Google sign-in failed (${code}). ${detail}`;
 }
 
 export default function LoginPage({ onAuthenticated, onGoogleSignIn, googleRedirect, checkingGoogleRedirect, clearGoogleRedirect, notify }) {
@@ -75,14 +76,10 @@ export default function LoginPage({ onAuthenticated, onGoogleSignIn, googleRedir
   }, [destination, navigate, notify]);
 
   useEffect(() => {
-    if (!googleRedirect || handledGoogleRedirect.current === googleRedirect) return;
+    if (!googleRedirect?.user || handledGoogleRedirect.current === googleRedirect) return;
     handledGoogleRedirect.current = googleRedirect;
-    if (googleRedirect.error) {
-      console.error('Google Sign-In Error:', googleRedirect.error.code, googleRedirect.error.message);
-    } else {
-      clearGoogleRedirect();
-      finish(googleRedirect.user, googleRedirect.destination);
-    }
+    clearGoogleRedirect();
+    finish(googleRedirect.user, googleRedirect.destination);
   }, [clearGoogleRedirect, finish, googleRedirect]);
 
   async function continueWithGoogle() {
