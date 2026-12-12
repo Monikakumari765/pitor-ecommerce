@@ -1,25 +1,43 @@
 @import "tailwindcss";
 
-@theme {
-  --color-blue-50: #ecf5f0;
-  --color-blue-500: #34775d;
-  --color-blue-600: #225b45;
-  --color-blue-700: #184632;
+:root {
+  --bg-cream: #FAF8F5;
+  --brand-forest: #1B4332;
+  --brand-forest-hover: #132E22;
+  --accent-gold: #B4833E;
+  --text-ink: #1C1917;
+  --border-warm: #E8E2D9;
 }
 
-body {
-  background: #f8f7f3;
-  color: #19261f;
+@theme inline {
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-serif: "Playfair Display", Georgia, serif;
+  --color-cream: var(--bg-cream);
+  --color-forest: var(--brand-forest);
+  --color-forest-hover: var(--brand-forest-hover);
+  --color-gold: var(--accent-gold);
+  --color-ink: var(--text-ink);
+  --color-warm: var(--border-warm);
+
+  --color-blue-50: #eff4ef;
+  --color-blue-100: #e2ebe4;
+  --color-blue-200: #ccdcd1;
+  --color-blue-300: #a8c2b3;
+  --color-blue-500: #39664f;
+  --color-blue-600: var(--brand-forest);
+  --color-blue-700: var(--brand-forest-hover);
+  --color-blue-800: #183628;
+  --color-blue-900: #10291e;
 }
 
 :where(a, button, input, select, textarea):focus-visible {
-  outline: 2px solid #34775d;
+  outline: 2px solid var(--brand-forest);
   outline-offset: 3px;
 }
 
 .store-header {
-  border-bottom: 1px solid #e7e6de;
-  background: #fffefa;
+  border-bottom: 1px solid var(--border-warm);
+  background: #fffdfa;
 }
 
 .store-header-inner {
@@ -39,7 +57,7 @@ body {
 
 .store-brand {
   font-size: 1.65rem;
-  font-weight: 850;
+  font-weight: 800;
   letter-spacing: -.075em;
 }
 
@@ -49,9 +67,9 @@ body {
   width: 2rem;
   aspect-ratio: 1;
   border-radius: .65rem;
-  background: #214c3b;
+  background: var(--brand-forest);
   color: #f9f9ed;
-  font: italic bold 1.25rem Georgia, serif;
+  font: italic bold 1.25rem var(--font-serif);
 }
 
 .store-search {
@@ -71,8 +89,8 @@ body {
 .store-cart-count {
   border-radius: 999px;
   padding: .08rem .38rem;
-  background: #dbe9bd;
-  color: #203729;
+  background: #f3e6cd;
+  color: var(--text-ink);
   font-size: .72rem;
 }
 
@@ -81,8 +99,8 @@ body {
   grid-template-columns: 1.15fr 1fr;
   overflow: hidden;
   border-radius: 1.5rem;
-  background: #193e30;
-  color: #fffefa;
+  background: var(--brand-forest);
+  color: #fffdfa;
 }
 
 .store-hero-copy {
@@ -91,8 +109,7 @@ body {
 
 .store-hero h1,
 .store-heading {
-  font-family: Georgia, 'Times New Roman', serif;
-  letter-spacing: -.055em;
+  letter-spacing: -.045em;
   overflow-wrap: anywhere;
 }
 
@@ -102,7 +119,7 @@ body {
 }
 
 .store-hero em {
-  color: #dcebb9;
+  color: #eed8ac;
 }
 
 .store-hero p {
@@ -118,13 +135,13 @@ body {
   margin-top: 1.5rem;
   padding: .75rem 1.15rem;
   border-radius: 999px;
-  background: #dcebb9;
-  color: #193e30;
+  background: #eed8ac;
+  color: var(--brand-forest);
   font-size: .9rem;
   font-weight: 700;
 }
 
-.store-hero a:hover { background: #ecf3d7; }
+.store-hero a:hover { background: #f8e9cb; }
 .store-hero a:focus-visible { outline-color: white; }
 
 .store-hero-art {
@@ -152,9 +169,9 @@ body {
   align-items: center;
   gap: .5rem;
   padding: .65rem .9rem;
-  border: 1px solid #dedfd6;
+  border: 1px solid var(--border-warm);
   border-radius: 999px;
-  background: #fffefa;
+  background: #fffdfa;
   font-size: .82rem;
   font-weight: 600;
 }
@@ -162,8 +179,8 @@ body {
 .store-categories button:hover { background: #edf1e9; }
 
 .store-categories button[aria-pressed="true"] {
-  border-color: #214c3b;
-  background: #214c3b;
+  border-color: var(--brand-forest);
+  background: var(--brand-forest);
   color: white;
 }
 
@@ -177,13 +194,12 @@ body {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  border: 1px solid #e7e6de;
+  border: 1px solid var(--border-warm);
   border-radius: 1rem;
-  background: #fffefa;
-  transition: box-shadow .2s;
+  background: #fffdfa;
 }
 
-.store-card:hover { box-shadow: 0 8px 24px #193e3012; }
+.store-card:hover { box-shadow: 0 8px 24px var(--brand-forest)12; }
 
 .store-card-image {
   display: block;
@@ -209,13 +225,13 @@ body {
   margin-top: .65rem;
   padding: .6rem .35rem;
   border-radius: .55rem;
-  background: #225b45;
+  background: var(--brand-forest);
   color: white;
   font-size: .8rem;
   font-weight: 700;
 }
 
-.store-add:hover:enabled { background: #184632; }
+.store-add:hover:enabled { background: var(--brand-forest-hover); }
 
 .store-add:disabled {
   background: #e9ece6;

@@ -14,7 +14,7 @@ import {
 import { formatRupees } from '../../utils/currency';
 
 const inputClassName =
-  'w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
+  'w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-ink outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
 
 let razorpayScriptPromise;
 
@@ -234,7 +234,7 @@ export default function CheckoutPage({
         name: order.customer_name,
         email: order.customer_email,
       },
-      theme: { color: '#2563eb' },
+      theme: { color: '#1B4332' },
       modal: {
         ondismiss: () => {
           liveCheckoutRef.current = null;
@@ -397,12 +397,12 @@ export default function CheckoutPage({
   if (paymentOrder?.status === 'PAID') {
     return (
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-16">
-        <section className="rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm sm:p-12">
+        <section className="rounded-2xl border border-warm bg-white p-8 text-center shadow-sm sm:p-12">
           <CheckCircle2 className="mx-auto h-16 w-16 text-green-500" />
-          <p className="mt-5 text-sm font-semibold uppercase tracking-wide text-blue-600">
+          <p className="mt-5 text-sm font-semibold uppercase tracking-wide text-forest">
             Order received
           </p>
-          <h1 className="mt-2 text-3xl font-bold text-gray-900">Thank you for your order!</h1>
+          <h1 className="font-serif mt-2 text-3xl font-bold text-ink">Thank you for your order!</h1>
           <p className="mt-3 text-gray-600">Order #{paymentOrder.id} is confirmed.</p>
           {paymentError && <p role="status" className="mt-3 text-sm text-gray-600">{paymentError}</p>}
           <div className="mx-auto mt-8 max-w-sm rounded-xl bg-gray-50 p-5 text-left">
@@ -420,14 +420,14 @@ export default function CheckoutPage({
             )}
             <div className="mt-4 flex items-center justify-between gap-4">
               <span className="text-sm text-gray-500">Total</span>
-              <span className="font-bold text-gray-900">
+              <span className="font-bold text-ink">
                 {formatRupees(paymentOrder.total_amount)}
               </span>
             </div>
             {paymentOrder.razorpay_payment_id && (
               <div className="mt-4 flex items-center justify-between gap-4">
                 <span className="text-sm text-gray-500">Razorpay payment ID</span>
-                <span className="break-all text-right text-sm font-semibold text-gray-900">
+                <span className="break-all text-right text-sm font-semibold text-ink">
                   {paymentOrder.razorpay_payment_id}
                 </span>
               </div>
@@ -435,7 +435,7 @@ export default function CheckoutPage({
           </div>
           <Link
             to="/"
-            className="mt-8 inline-flex rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
+            className="mt-8 inline-flex rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover"
           >
             Continue Shopping
           </Link>
@@ -451,16 +451,16 @@ export default function CheckoutPage({
       <main className="mx-auto max-w-2xl px-4 py-16">
         <section
           aria-labelledby="razorpay-checkout-title"
-          className="rounded-2xl border border-gray-200 bg-white p-8 shadow-sm sm:p-10"
+          className="rounded-2xl border border-warm bg-white p-8 shadow-sm sm:p-10"
         >
           <div className="flex items-center gap-3">
-            <CreditCard className="h-7 w-7 text-blue-600" />
-            <h1 id="razorpay-checkout-title" className="text-2xl font-bold text-gray-900">
+            <CreditCard className="h-7 w-7 text-forest" />
+            <h1 id="razorpay-checkout-title" className="font-serif text-2xl font-bold text-ink">
               Razorpay Checkout
             </h1>
           </div>
           <p className="mt-4 text-gray-600">
-            Order <span className="font-semibold text-gray-900">#{paymentOrder.id}</span>
+            Order <span className="font-semibold text-ink">#{paymentOrder.id}</span>
           </p>
           <p className="mt-2 text-gray-700" aria-live="polite">
             Payment status:{' '}
@@ -484,7 +484,7 @@ export default function CheckoutPage({
                     <button
                       type="button"
                       onClick={() => void prepareRazorpayPayment(paymentOrder)}
-                      className="mt-4 rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
+                      className="mt-4 rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover"
                     >
                       Retry Payment Setup
                     </button>
@@ -505,7 +505,7 @@ export default function CheckoutPage({
                         .finally(() => setIsPreparingPayment(false));
                     }
                   }}
-                  className="rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                  className="rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover disabled:opacity-60"
                 >
                   {isProcessingPayment ? 'Verifying payment…' : livePaymentResponse ? 'Retry verification' : 'Open Razorpay Checkout'}
                 </button>
@@ -514,7 +514,7 @@ export default function CheckoutPage({
                 <button
                   type="button"
                   onClick={() => setIsMockCheckoutOpen(true)}
-                  className="rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
+                  className="rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover"
                 >
                   Open mock checkout
                 </button>
@@ -527,7 +527,7 @@ export default function CheckoutPage({
               <button
                 type="button"
                 onClick={retryCheckoutAfterFailure}
-                className="mt-4 rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
+                className="mt-4 rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover"
               >
                 Return to checkout
               </button>
@@ -551,9 +551,9 @@ export default function CheckoutPage({
   if (cart.length === 0) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <h1 className="text-2xl font-bold text-gray-900">Nothing to check out yet</h1>
+        <h1 className="font-serif text-2xl font-bold text-ink">Nothing to check out yet</h1>
         <p className="mt-2 text-gray-600">Add items to your cart before placing an order.</p>
-        <Link to="/" className="mt-6 inline-flex font-semibold text-blue-600 hover:text-blue-700">
+        <Link to="/" className="mt-6 inline-flex font-semibold text-forest hover:text-forest-hover">
           <ArrowLeft className="mr-2 h-5 w-5" />
           Return to shopping
         </Link>
@@ -563,13 +563,13 @@ export default function CheckoutPage({
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <Link to="/cart" className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-blue-600 hover:text-blue-700">
+      <Link to="/cart" className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-forest hover:text-forest-hover">
         <ArrowLeft className="h-4 w-4" />
         Back to cart
       </Link>
       <div className="mb-8">
-        <p className="text-sm font-semibold uppercase tracking-wide text-blue-600">Secure checkout</p>
-        <h1 className="mt-1 text-3xl font-bold text-gray-900">Complete your order</h1>
+        <p className="text-sm font-semibold uppercase tracking-wide text-forest">Secure checkout</p>
+        <h1 className="font-serif mt-1 text-3xl font-bold text-ink">Complete your order</h1>
       </div>
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 items-start gap-8 lg:grid-cols-5">
@@ -582,17 +582,17 @@ export default function CheckoutPage({
           </div>
         )}
         <div className="space-y-6 lg:col-span-3">
-          <section className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
-            <h2 className="text-lg font-bold text-gray-900">Review your order</h2>
+          <section className="rounded-xl border border-warm bg-white p-5 sm:p-6">
+            <h2 className="font-serif text-lg font-bold text-ink">Review your order</h2>
             <div className="mt-4 divide-y divide-gray-100">
               {cart.map((item) => (
                 <div key={item.id} className="flex items-center gap-4 py-4 first:pt-0 last:pb-0">
                   <ProductImage src={item.image_url} className="h-16 w-16 shrink-0 rounded-lg" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold text-gray-900">{item.name}</p>
+                    <p className="truncate font-semibold text-ink">{item.name}</p>
                     <p className="mt-1 text-sm text-gray-500">Quantity: {item.quantity}</p>
                   </div>
-                  <p className="font-semibold text-gray-900">
+                  <p className="font-semibold text-ink">
                     {formatRupees(item.price * item.quantity)}
                   </p>
                 </div>
@@ -600,8 +600,8 @@ export default function CheckoutPage({
             </div>
           </section>
 
-          <section className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
-            <h2 className="text-lg font-bold text-gray-900">Shipping address</h2>
+          <section className="rounded-xl border border-warm bg-white p-5 sm:p-6">
+            <h2 className="font-serif text-lg font-bold text-ink">Shipping address</h2>
             <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="text-sm font-medium text-gray-700">
                 Full Name
@@ -627,10 +627,10 @@ export default function CheckoutPage({
           </section>
         </div>
 
-        <aside className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6 lg:col-span-2">
+        <aside className="rounded-xl border border-warm bg-white p-5 sm:p-6 lg:col-span-2">
           <div className="flex items-center gap-2">
-            <CreditCard className="h-5 w-5 text-blue-600" />
-            <h2 className="text-lg font-bold text-gray-900">Payment Details</h2>
+            <CreditCard className="h-5 w-5 text-forest" />
+            <h2 className="font-serif text-lg font-bold text-ink">Payment Details</h2>
           </div>
           <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3">
             <p className="text-sm font-semibold text-blue-900">
@@ -694,31 +694,31 @@ export default function CheckoutPage({
                 type="button"
                 disabled={isApplyingPromo || isSubmitting}
                 onClick={removePromo}
-                className="mt-2 text-sm font-medium text-gray-600 underline hover:text-gray-900"
+                className="mt-2 text-sm font-medium text-gray-600 underline hover:text-ink"
               >
                 Remove promo code
               </button>
             )}
           </div>
 
-          <div className="mt-6 space-y-3 border-t border-gray-200 pt-5 text-sm">
+          <div className="mt-6 space-y-3 border-t border-warm pt-5 text-sm">
             <div className="flex justify-between text-gray-600">
               <span>Subtotal</span><span>{formatRupees(subtotal)}</span>
             </div>
             {appliedCoupon && (
               <div className="flex justify-between gap-3 font-medium text-green-700">
-                <span>Discount ({appliedCoupon.code})</span>
+                <span>Discount <span className="rounded-full border border-gold bg-cream px-2 py-0.5 text-xs font-semibold text-[#79531D]">{appliedCoupon.code}</span></span>
                 <span>−{formatRupees(appliedCoupon.discount_amount)}</span>
               </div>
             )}
-            <div className="flex justify-between text-base font-bold text-gray-900">
+            <div className="flex justify-between text-base font-bold text-ink">
               <span>Total</span><span>{formatRupees(total)}</span>
             </div>
           </div>
           <button
             type="submit"
             disabled={isSubmitting || isReserving || isApplyingPromo || promoNeedsApplying || !reservationReady}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
+            className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-forest px-4 py-3 font-semibold text-white transition hover:bg-forest-hover disabled:cursor-not-allowed disabled:opacity-70"
           >
             <LockKeyhole className="h-4 w-4" />
             {isSubmitting ? 'Placing order…' : isReserving ? 'Reserving stock…' : total === 0 ? 'Place Order' : 'Pay & Place Order'}

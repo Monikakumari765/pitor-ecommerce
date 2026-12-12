@@ -24,7 +24,7 @@ function OrderProgress({ status }) {
           <li key={step} className="min-w-0 text-center">
             <span
               className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full ${
-                complete ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-500'
+                complete ? 'bg-forest text-white' : 'bg-gray-200 text-gray-500'
               }`}
             >
               {complete ? <CheckCircle2 className="h-4 w-4" /> : <span className="text-xs">{index + 1}</span>}
@@ -88,8 +88,8 @@ export default function MyOrdersPage({ refreshData }) {
   return (
     <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="mb-8">
-        <p className="text-sm font-semibold uppercase tracking-wide text-blue-600">Your account</p>
-        <h1 className="mt-1 text-3xl font-bold text-gray-900">My Orders</h1>
+        <p className="text-sm font-semibold uppercase tracking-wide text-forest">Your account</p>
+        <h1 className="font-serif mt-1 text-3xl font-bold text-ink">My Orders</h1>
       </div>
 
       {actionError && (
@@ -116,9 +116,9 @@ export default function MyOrdersPage({ refreshData }) {
       )}
       {isLoading && <p className="text-gray-600">Loading your orders…</p>}
       {!isLoading && !loadingError && orders.length === 0 && (
-        <section className="rounded-xl border border-gray-200 bg-white p-10 text-center">
+        <section className="rounded-xl border border-warm bg-white p-10 text-center">
           <Package className="mx-auto h-10 w-10 text-gray-400" />
-          <h2 className="mt-4 text-lg font-semibold text-gray-900">No orders yet</h2>
+          <h2 className="font-serif mt-4 text-lg font-semibold text-ink">No orders yet</h2>
           <p className="mt-1 text-sm text-gray-600">Your purchases will appear here.</p>
         </section>
       )}
@@ -128,15 +128,15 @@ export default function MyOrdersPage({ refreshData }) {
           {orders.map((order) => {
             const canCancel = order.status === 'PENDING' || order.status === 'PAID';
             return (
-              <article key={order.id} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
+              <article key={order.id} className="rounded-xl border border-warm bg-white p-5 shadow-sm sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <h2 className="text-lg font-bold text-gray-900">Order #{order.id}</h2>
+                    <h2 className="font-serif text-lg font-bold text-ink">Order #{order.id}</h2>
                     <p className="mt-1 text-sm text-gray-500">
                       {new Date(order.created_at).toLocaleString()}
                     </p>
                   </div>
-                  <p className="text-lg font-bold text-gray-900">${Number(order.total_amount).toFixed(2)}</p>
+                  <p className="text-lg font-bold text-ink">${Number(order.total_amount).toFixed(2)}</p>
                 </div>
 
                 <OrderProgress status={order.status} />
@@ -152,7 +152,7 @@ export default function MyOrdersPage({ refreshData }) {
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold text-gray-900">{item.product_name}</p>
+                        <p className="truncate font-semibold text-ink">{item.product_name}</p>
                         <p className="text-xs text-gray-500">SKU: {item.sku} · Qty: {item.quantity}</p>
                       </div>
                       <p className="text-sm font-semibold text-gray-800">

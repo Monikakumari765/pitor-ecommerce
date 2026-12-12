@@ -87,9 +87,9 @@ export default function AdminCoupons() {
   const isPercentage = form.discount_type === 'PERCENTAGE';
   return (
     <div className="space-y-6">
-      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <section className="overflow-hidden rounded-xl border border-warm bg-white">
         <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
-          <h2 className="font-bold text-gray-900">Promo codes</h2>
+          <h2 className="font-serif font-bold text-ink">Promo codes</h2>
           <button
             type="button"
             disabled={isLoading || isSubmitting}
@@ -98,7 +98,7 @@ export default function AdminCoupons() {
               setLoadError('');
               setLoadVersion((version) => version + 1);
             }}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            className="rounded-lg border border-warm px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >
             Refresh
           </button>
@@ -121,7 +121,7 @@ export default function AdminCoupons() {
                   const status = describeStatus(coupon);
                   return (
                     <tr key={coupon.id} className="text-gray-700">
-                      <th scope="row" className="break-all px-5 py-4 font-semibold text-gray-900">{coupon.code}</th>
+                      <th scope="row" className="break-all px-5 py-4 font-semibold text-ink">{coupon.code}</th>
                       <td className="whitespace-nowrap px-5 py-4">
                         {coupon.discount_type === 'PERCENTAGE' ? `${coupon.discount_value}%` : formatRupees(coupon.discount_value)}
                       </td>
@@ -150,8 +150,8 @@ export default function AdminCoupons() {
         )}
       </section>
 
-      <section className="rounded-xl border border-gray-200 bg-white p-5">
-        <h2 className="font-bold text-gray-900">Create a promo code</h2>
+      <section className="rounded-xl border border-warm bg-white p-5">
+        <h2 className="font-serif font-bold text-ink">Create a promo code</h2>
         <form onSubmit={handleCreate} className="mt-4">
           <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <label className="text-sm font-medium text-gray-700">
@@ -206,7 +206,7 @@ export default function AdminCoupons() {
           <button
             type="submit"
             disabled={isSubmitting || isLoading}
-            className="mt-5 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+            className="mt-5 rounded-lg bg-forest px-4 py-2.5 text-sm font-semibold text-white hover:bg-forest-hover disabled:opacity-60"
           >
             {isSubmitting ? 'Creating…' : 'Create promo code'}
           </button>

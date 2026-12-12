@@ -145,7 +145,7 @@ export default function HomePage({
       {!searchFilter && (
         <section className="store-hero" aria-labelledby="hero-title">
           <div className="store-hero-copy">
-            <h1 id="hero-title">Everyday finds.<br /><em>Better living.</em></h1>
+            <h1 id="hero-title" className="font-serif">Everyday finds.<br /><em>Better living.</em></h1>
             <p>Discover essentials for your home, wardrobe, and everything in between.</p>
             <a href="#catalog">
               Explore the shop <ArrowDownRight className="h-5 w-5" aria-hidden="true" />
@@ -177,7 +177,7 @@ export default function HomePage({
       <section id="catalog" aria-labelledby="catalog-title" className="scroll-mt-36">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 id="catalog-title" className="store-heading">
+          <h2 id="catalog-title" className="font-serif store-heading">
             {showWishlist ? 'Your wishlist' : searchFilter ? `Results for “${searchFilter}”` : categoryFilter || 'Shop all products'}
           </h2>
           {!isLoading && !isFiltering && filterError?.key !== filtersKey && (!showWishlist || wishlistIds) && (
@@ -188,7 +188,7 @@ export default function HomePage({
               type="button"
               aria-pressed={showWishlist}
               onClick={() => setShowWishlist((show) => !show)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 aria-pressed:border-rose-200 aria-pressed:bg-rose-50 aria-pressed:text-rose-700"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-warm px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 aria-pressed:border-rose-200 aria-pressed:bg-rose-50 aria-pressed:text-rose-700"
             >
               <Heart className="h-4 w-4" aria-hidden="true" />
               Wishlist{wishlistIds ? ` (${wishlistIds.size})` : ''}
@@ -228,9 +228,9 @@ export default function HomePage({
         </p>
       )}
       {showWishlist && wishlistIds === null ? (
-        !wishlistError && <p className="rounded-xl border border-gray-200 p-10 text-center text-gray-500">Loading wishlist…</p>
+        !wishlistError && <p className="rounded-xl border border-warm p-10 text-center text-gray-500">Loading wishlist…</p>
       ) : isLoading || isFiltering ? (
-        <div className="border border-gray-200 rounded-xl p-10 text-center text-gray-500">
+        <div className="border border-warm rounded-xl p-10 text-center text-gray-500">
           Loading products…
         </div>
       ) : filterError?.key === filtersKey ? (
@@ -250,7 +250,7 @@ export default function HomePage({
             return (
               <article
                 key={product.id}
-                className="store-card"
+                className="store-card transition-all duration-300 hover:shadow-lg motion-reduce:transition-none"
               >
                 <ProductImageButton
                   product={product}
@@ -266,17 +266,17 @@ export default function HomePage({
                   aria-busy={pendingWishlistProduct === product.id}
                   disabled={Boolean(authUser) && (!wishlistIds || pendingWishlistProduct !== null)}
                   onClick={() => void changeWishlist(product.id)}
-                  className="absolute right-2 top-2 sm:right-3 sm:top-3 rounded-full border border-gray-200 bg-white p-2 text-gray-600 shadow-sm hover:text-rose-600 disabled:opacity-60 aria-pressed:border-rose-200 aria-pressed:text-rose-600"
+                  className="absolute right-2 top-2 sm:right-3 sm:top-3 rounded-full border border-warm bg-white p-2 text-gray-600 shadow-sm hover:text-rose-600 disabled:opacity-60 aria-pressed:border-rose-200 aria-pressed:text-rose-600"
                 >
                   <Heart aria-hidden="true" className={`h-5 w-5 ${wishlisted ? 'fill-current' : ''}`} />
                 </button>
                 <div className="store-card-body">
                   <p className="text-xs text-gray-600">{product.category}</p>
-                  <h3 className="mt-1 font-semibold text-gray-900">
+                  <h3 className="mt-1 font-semibold text-ink">
                     <button
                       type="button"
                       onClick={() => setDetailsProduct(product)}
-                      className="text-left hover:text-blue-700 hover:underline"
+                      className="text-left hover:text-forest-hover hover:underline"
                     >
                       {product.name}
                     </button>
@@ -284,12 +284,12 @@ export default function HomePage({
                   <button
                     type="button"
                     onClick={() => setDetailsProduct(product)}
-                    className="mt-1 self-start text-left text-sm font-medium text-gray-600 hover:text-blue-700 hover:underline"
+                    className="mt-1 self-start text-left text-sm font-medium text-gray-600 hover:text-forest-hover hover:underline"
                     aria-label={product.review_count > 0
                       ? `Read reviews for ${product.name}, rated ${Number(product.avg_rating).toFixed(1)} out of 5 from ${product.review_count} reviews`
                       : `Open reviews for ${product.name}`}
                   >
-                    <span aria-hidden="true" className="text-amber-500">★</span>{' '}
+                    <span aria-hidden="true" className="text-gold">★</span>{' '}
                     {product.review_count > 0
                       ? `${Number(product.avg_rating).toFixed(1)} (${product.review_count})`
                       : 'No reviews yet'}
@@ -299,7 +299,7 @@ export default function HomePage({
                   )}
                   <div className="mt-auto pt-4">
                     <div>
-                      <p className="font-bold text-gray-900 sm:text-lg">
+                      <p className="font-bold text-ink sm:text-lg">
                         {formatRupees(product.price)}
                       </p>
                       <p className={`text-xs ${stock > 0 ? 'text-green-600' : 'text-red-600'}`}>
@@ -322,7 +322,7 @@ export default function HomePage({
           })}
         </div>
       ) : (
-        <div className="border border-gray-200 rounded-xl p-10 text-center text-gray-500">
+        <div className="border border-warm rounded-xl p-10 text-center text-gray-500">
           {showWishlist
             ? wishlistIds.size === 0 ? 'Your wishlist is empty.' : 'No wishlist items match your filters.'
             : 'No products match your filters.'}

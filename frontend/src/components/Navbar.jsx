@@ -17,7 +17,7 @@ export default function Navbar({
         {/* Brand Logo */}
         <Link to="/" className="store-brand">
           <span className="store-brand-mark">P</span>
-          <span className="text-gray-900">pitor.</span>
+          <span className="text-ink">pitor.</span>
         </Link>
 
         {/* Search Input */}
@@ -41,7 +41,7 @@ export default function Navbar({
           <button
             type="submit"
             aria-label="Search products"
-            className="absolute right-4 top-3 text-gray-400 hover:text-blue-600"
+            className="absolute right-4 top-3 text-gray-400 hover:text-forest"
           >
             <Search className="w-4 h-4" />
           </button>
@@ -49,11 +49,11 @@ export default function Navbar({
 
         {/* Action Links */}
         <div className="store-actions">
-          {authUser?.role === 'ADMIN' && <Link to="/admin" aria-label="Admin dashboard" className="flex items-center gap-1.5 hover:text-blue-600">
+          {authUser?.role === 'ADMIN' && <Link to="/admin" aria-label="Admin dashboard" className="flex items-center gap-1.5 hover:text-forest">
             <LayoutDashboard className="w-4 h-4" />
             <span>Admin</span>
           </Link>}
-          <Link to="/cart" aria-label={`Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`} className="relative flex items-center gap-1.5 hover:text-blue-600">
+          <Link to="/cart" aria-label={`Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`} className="relative flex items-center gap-1.5 hover:text-forest">
             <ShoppingBag className="w-5 h-5" />
             <span>Cart</span>
             {cartCount > 0 && (
@@ -64,7 +64,7 @@ export default function Navbar({
           </Link>
           {authUser ? (
             <div className="contents">
-              <Link to="/orders" aria-label="My orders" className="flex items-center gap-1.5 hover:text-blue-600">
+              <Link to="/orders" aria-label="My orders" className="flex items-center gap-1.5 hover:text-forest">
                 <Package className="w-4 h-4" />
                 <span>My Orders</span>
               </Link>
@@ -73,14 +73,14 @@ export default function Navbar({
                 type="button"
                 onClick={onLogout}
                 aria-label="Log out"
-                className="flex items-center gap-1.5 hover:text-blue-600"
+                className="flex items-center gap-1.5 hover:text-forest"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Logout</span>
               </button>
             </div>
           ) : (
-            <Link to="/login" aria-label="Log in" className="flex items-center gap-1.5 hover:text-blue-600">
+            <Link to="/login" aria-label="Log in" className="flex items-center gap-1.5 hover:text-forest">
               <User className="w-5 h-5" />
               <span>Login</span>
             </Link>

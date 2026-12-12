@@ -112,8 +112,8 @@ function CategorySalesTooltip({ active, payload }) {
   const category = payload?.[0]?.payload;
   if (!active || !category) return null;
   return (
-    <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 shadow-md">
-      <p className="font-semibold text-gray-900">{category.category}</p>
+    <div className="rounded-lg border border-warm bg-white px-3 py-2 text-sm text-gray-700 shadow-md">
+      <p className="font-semibold text-ink">{category.category}</p>
       <p>{category.units_sold.toLocaleString('en-IN')} units sold</p>
       <p>{formatCurrency(category.revenue)} revenue</p>
     </div>
@@ -160,38 +160,38 @@ function DashboardAnalytics({ orders }) {
         </p>
       )}
       {!analytics && !error && (
-        <p role="status" className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-600">
+        <p role="status" className="rounded-xl border border-warm bg-white p-5 text-sm text-gray-600">
           Loading sales analytics…
         </p>
       )}
       {analytics && (
         <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-          <section aria-labelledby="daily-revenue-heading" className="min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
-            <h2 id="daily-revenue-heading" className="font-bold text-gray-900">7-Day Revenue</h2>
+          <section aria-labelledby="daily-revenue-heading" className="min-w-0 rounded-xl border border-warm bg-white p-4 sm:p-5">
+            <h2 id="daily-revenue-heading" className="font-serif font-bold text-ink">7-Day Revenue</h2>
             <p className="mt-1 text-sm text-gray-500">Paid order totals by order date</p>
             <div className="mt-5 h-64">
               <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <AreaChart data={analytics.daily_revenue} margin={{ top: 8, right: 12, left: 0, bottom: 0 }} accessibilityLayer>
                   <defs>
                     <linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#2563eb" stopOpacity={0.32} />
-                      <stop offset="100%" stopColor="#2563eb" stopOpacity={0.03} />
+                      <stop offset="0%" stopColor="#1B4332" stopOpacity={0.32} />
+                      <stop offset="100%" stopColor="#1B4332" stopOpacity={0.03} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid vertical={false} stroke="#e5e7eb" strokeDasharray="4 4" />
+                  <CartesianGrid vertical={false} stroke="var(--border-warm)" strokeDasharray="4 4" />
                   <XAxis dataKey="date" tickFormatter={(date) => weekday.format(new Date(date))} tickLine={false} axisLine={false} tick={{ fill: '#4b5563', fontSize: 12 }} />
                   <YAxis width={62} tickFormatter={formatCompactCurrency} tickLine={false} axisLine={false} tick={{ fill: '#4b5563', fontSize: 12 }} />
                   <Tooltip
                     labelFormatter={(date) => calendarDate.format(new Date(date))}
                     formatter={(value) => [formatCurrency(value), 'Revenue']}
                   />
-                  <Area type="monotone" dataKey="revenue" stroke="#2563eb" strokeWidth={2} fill="url(#revenue-fill)" isAnimationActive={false} />
+                  <Area type="monotone" dataKey="revenue" stroke="#1B4332" strokeWidth={2} fill="url(#revenue-fill)" isAnimationActive={false} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </section>
-          <section aria-labelledby="category-sales-heading" className="min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
-            <h2 id="category-sales-heading" className="font-bold text-gray-900">Sales by Category</h2>
+          <section aria-labelledby="category-sales-heading" className="min-w-0 rounded-xl border border-warm bg-white p-4 sm:p-5">
+            <h2 id="category-sales-heading" className="font-serif font-bold text-ink">Sales by Category</h2>
             <p className="mt-1 text-sm text-gray-500">Units sold across all paid orders</p>
             {analytics.category_sales.length === 0 ? (
               <p className="flex h-64 items-center text-sm text-gray-500">Category sales will appear after the first paid order.</p>
@@ -199,7 +199,7 @@ function DashboardAnalytics({ orders }) {
               <div className="mt-5" style={{ height: Math.max(256, analytics.category_sales.length * 32 + 40) }}>
                 <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                   <BarChart data={analytics.category_sales} layout="vertical" margin={{ top: 4, right: 12, left: 0, bottom: 0 }} accessibilityLayer>
-                    <CartesianGrid horizontal={false} stroke="#e5e7eb" strokeDasharray="4 4" />
+                    <CartesianGrid horizontal={false} stroke="var(--border-warm)" strokeDasharray="4 4" />
                     <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: '#4b5563', fontSize: 12 }} />
                     <YAxis
                       type="category"
@@ -211,7 +211,7 @@ function DashboardAnalytics({ orders }) {
                       tick={{ fill: '#4b5563', fontSize: 12 }}
                     />
                     <Tooltip content={<CategorySalesTooltip />} cursor={{ fill: '#f1f5f9' }} />
-                    <Bar dataKey="units_sold" name="Units sold" fill="#0d9488" radius={[0, 4, 4, 0]} maxBarSize={22} isAnimationActive={false} />
+                    <Bar dataKey="units_sold" name="Units sold" fill="var(--accent-gold)" radius={[0, 4, 4, 0]} maxBarSize={22} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -488,9 +488,9 @@ export default function AdminDashboard({
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-slate-50 lg:flex">
-      <aside className="border-b border-gray-200 bg-white p-4 lg:min-h-[calc(100vh-4rem)] lg:w-60 lg:border-b-0 lg:border-r lg:p-5">
-        <div className="mb-5 flex items-center gap-2 px-2 text-gray-900">
-          <div className="rounded-lg bg-blue-600 p-2 text-white"><Activity className="h-5 w-5" /></div>
+      <aside className="border-b border-warm bg-white p-4 lg:min-h-[calc(100vh-4rem)] lg:w-60 lg:border-b-0 lg:border-r lg:p-5">
+        <div className="mb-5 flex items-center gap-2 px-2 text-ink">
+          <div className="rounded-lg bg-forest p-2 text-white"><Activity className="h-5 w-5" /></div>
           <div>
             <p className="font-bold leading-tight">PITOR</p>
             <p className="text-xs text-gray-500">Store operations</p>
@@ -505,7 +505,7 @@ export default function AdminDashboard({
               className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition lg:w-full ${
                 activeSection === label
                   ? 'bg-blue-50 text-blue-700'
-                  : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                  : 'text-gray-600 hover:bg-gray-50 hover:text-ink'
               }`}
             >
               <Icon className="h-4 w-4" />
@@ -519,7 +519,7 @@ export default function AdminDashboard({
         <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-sm text-gray-500">Store management</p>
-            <h1 className="mt-1 text-2xl font-bold text-gray-900 sm:text-3xl">{activeSection}</h1>
+            <h1 className="font-serif mt-1 text-2xl font-bold text-ink sm:text-3xl">{activeSection}</h1>
           </div>
           <span
             className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${
@@ -548,9 +548,9 @@ export default function AdminDashboard({
         {showDashboard && (
         <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {metrics.map(({ title, value, trend, icon: Icon, positive, trendDirection }) => (
-            <article key={title} className="rounded-xl border border-gray-200 bg-white p-5">
+            <article key={title} className="rounded-xl border border-warm bg-white p-5">
               <div className="flex items-start justify-between">
-                <div className="rounded-lg bg-blue-50 p-2.5 text-blue-600"><Icon className="h-5 w-5" /></div>
+                <div className="rounded-lg bg-blue-50 p-2.5 text-forest"><Icon className="h-5 w-5" /></div>
                 {positive
                   ? trendDirection === 'down'
                     ? <ArrowDownRight className="h-4 w-4 text-green-600" />
@@ -558,7 +558,7 @@ export default function AdminDashboard({
                   : <ArrowDownRight className="h-4 w-4 text-amber-600" />}
               </div>
               <p className="mt-4 text-sm text-gray-500">{title}</p>
-              <p className="mt-1 text-2xl font-bold text-gray-900">{value}</p>
+              <p className="mt-1 text-2xl font-bold text-ink">{value}</p>
               <p className={`mt-2 text-xs font-medium ${positive ? 'text-green-600' : 'text-amber-600'}`}>{trend} vs last month</p>
             </article>
           ))}
@@ -569,9 +569,9 @@ export default function AdminDashboard({
 
         {showDashboard && (
           <div className="mb-8 grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <section className="rounded-xl border border-gray-200 bg-white">
+            <section className="rounded-xl border border-warm bg-white">
               <div className="border-b border-gray-100 px-5 py-4">
-                <h2 className="font-bold text-gray-900">Low-Stock Warnings</h2>
+                <h2 className="font-serif font-bold text-ink">Low-Stock Warnings</h2>
                 <p className="mt-1 text-sm text-gray-500">Products with 5 or fewer available units.</p>
               </div>
               {inventory.filter((product) => product.availableStock <= 5).length === 0 ? (
@@ -580,16 +580,16 @@ export default function AdminDashboard({
                 <ul className="divide-y divide-gray-100">
                   {inventory.filter((product) => product.availableStock <= 5).map((product) => (
                     <li key={product.id} className="flex items-center justify-between gap-4 px-5 py-3">
-                      <span className="font-medium text-gray-900">{product.name}</span>
+                      <span className="font-medium text-ink">{product.name}</span>
                       <span className="text-sm font-semibold text-amber-700">{product.availableStock} available</span>
                     </li>
                   ))}
                 </ul>
               )}
             </section>
-            <section className="rounded-xl border border-gray-200 bg-white">
+            <section className="rounded-xl border border-warm bg-white">
               <div className="border-b border-gray-100 px-5 py-4">
-                <h2 className="font-bold text-gray-900">Recent Orders</h2>
+                <h2 className="font-serif font-bold text-ink">Recent Orders</h2>
                 <p className="mt-1 text-sm text-gray-500">Latest customer activity.</p>
               </div>
               {orders.length === 0 ? (
@@ -599,12 +599,12 @@ export default function AdminDashboard({
                   {orders.slice(0, 5).map((order) => (
                     <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                       <div>
-                        <p className="font-semibold text-gray-900">Order #{order.id}</p>
+                        <p className="font-semibold text-ink">Order #{order.id}</p>
                         <p className="text-xs text-gray-500">{order.customer_name || order.customer_email} · {new Date(order.created_at).toLocaleDateString()}</p>
                       </div>
                       <div className="flex items-center gap-3">
                         <StatusBadge status={order.status} />
-                        <span className="text-sm font-semibold text-gray-900">{formatCurrency(order.total_amount)}</span>
+                        <span className="text-sm font-semibold text-ink">{formatCurrency(order.total_amount)}</span>
                       </div>
                     </li>
                   ))}
@@ -615,10 +615,10 @@ export default function AdminDashboard({
         )}
 
         {showInventory && (
-          <section className="mb-8 overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <section className="mb-8 overflow-hidden rounded-xl border border-warm bg-white">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
               <div>
-                <h2 className="font-bold text-gray-900">Inventory Management</h2>
+                <h2 className="font-serif font-bold text-ink">Inventory Management</h2>
                 <p className="mt-1 text-sm text-gray-500">Monitor availability and restock products.</p>
               </div>
               <div className="flex items-center gap-3">
@@ -626,7 +626,7 @@ export default function AdminDashboard({
                 <button
                   type="button"
                   onClick={() => setIsProductModalOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                  className="inline-flex items-center gap-2 rounded-lg bg-forest px-3 py-2 text-sm font-semibold text-white hover:bg-forest-hover"
                 >
                   <Plus className="h-4 w-4" />
                   Add New Product
@@ -659,7 +659,7 @@ export default function AdminDashboard({
                               <PackagePlus className="h-5 w-5 text-gray-400" />
                             </span>
                           )}
-                          <span className="font-semibold text-gray-900">{product.name}</span>
+                          <span className="font-semibold text-ink">{product.name}</span>
                         </div>
                       </td>
                       <td className="px-5 py-4 font-mono text-xs">{product.sku}</td>
@@ -688,10 +688,10 @@ export default function AdminDashboard({
         )}
 
         {showOrders && (
-          <section className="mb-8 overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <section className="mb-8 overflow-hidden rounded-xl border border-warm bg-white">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
               <div>
-                <h2 className="font-bold text-gray-900">Orders</h2>
+                <h2 className="font-serif font-bold text-ink">Orders</h2>
                 <p className="mt-1 text-sm text-gray-500">Review and manage payment and fulfillment status.</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -738,13 +738,13 @@ export default function AdminDashboard({
                   <tbody className="divide-y divide-gray-100">
                     {filteredOrders.map((order) => (
                       <tr key={order.id} className="text-gray-700">
-                        <td className="px-5 py-4 font-mono text-xs font-semibold text-gray-900">{order.id}</td>
+                        <td className="px-5 py-4 font-mono text-xs font-semibold text-ink">{order.id}</td>
                         <td className="px-5 py-4">
-                          <p className="font-medium text-gray-900">{order.customer_name || order.customer}</p>
+                          <p className="font-medium text-ink">{order.customer_name || order.customer}</p>
                           <p className="text-xs text-gray-500">{order.customer_email || order.email}</p>
                         </td>
                         <td className="px-5 py-4">{(order.items ?? []).reduce((sum, item) => sum + item.quantity, 0)}</td>
-                        <td className="px-5 py-4 font-semibold text-gray-900">{formatCurrency(order.total_amount ?? order.total)}</td>
+                        <td className="px-5 py-4 font-semibold text-ink">{formatCurrency(order.total_amount ?? order.total)}</td>
                         <td className="px-5 py-4"><StatusBadge status={order.status} /></td>
                         <td className="px-5 py-4">
                           <select
@@ -770,10 +770,10 @@ export default function AdminDashboard({
         {activeSection === 'Coupons' && <AdminCoupons />}
 
         {activeSection === 'Audit Logs' && (
-          <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <section className="overflow-hidden rounded-xl border border-warm bg-white">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
               <div>
-                <h2 className="font-bold text-gray-900">Inventory Audit Ledger</h2>
+                <h2 className="font-serif font-bold text-ink">Inventory Audit Ledger</h2>
                 <p className="mt-1 text-sm text-gray-500">Latest 100 inventory changes.</p>
               </div>
               <label className="relative block">
@@ -814,7 +814,7 @@ export default function AdminDashboard({
                         <td className="px-5 py-4 font-mono text-xs">#{log.id}</td>
                         <td className="px-5 py-4 text-xs text-gray-600">{new Date(log.created_at).toLocaleString()}</td>
                         <td className="px-5 py-4">
-                          <p className="font-semibold text-gray-900">{log.name}</p>
+                          <p className="font-semibold text-ink">{log.name}</p>
                           <p className="font-mono text-xs text-gray-500">{log.sku}</p>
                         </td>
                         <td className={`px-5 py-4 font-bold ${log.change_amount > 0 ? 'text-green-700' : 'text-red-700'}`}>
@@ -848,7 +848,7 @@ export default function AdminDashboard({
             >
               <div className="mb-5 flex items-center justify-between">
                 <div>
-                  <h2 id="create-product-title" className="text-xl font-bold text-gray-900">Add New Product</h2>
+                  <h2 id="create-product-title" className="font-serif text-xl font-bold text-ink">Add New Product</h2>
                   <p className="mt-1 text-sm text-gray-500">Create the product and initialize its stock ledger.</p>
                 </div>
                 <button
@@ -889,7 +889,7 @@ export default function AdminDashboard({
                       key={previewURL}
                       src={previewURL}
                       alt="Product photo preview"
-                      className="aspect-[4/3] w-full rounded-lg border border-gray-200"
+                      className="aspect-[4/3] w-full rounded-lg border border-warm"
                     />
                   </figure>
                 </div>
@@ -909,7 +909,7 @@ export default function AdminDashboard({
                   <button
                     type="submit"
                     disabled={isProductSubmitting}
-                    className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60"
+                    className="rounded-lg bg-forest px-4 py-2.5 text-sm font-semibold text-white hover:bg-forest-hover disabled:cursor-wait disabled:opacity-60"
                   >
                     {isProductSubmitting ? 'Creating…' : 'Create Product'}
                   </button>

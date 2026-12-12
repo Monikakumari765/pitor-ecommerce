@@ -129,7 +129,7 @@ function ProductDetails({
 
   return (
     <>
-      <header className="flex items-start justify-between border-b border-gray-200 px-5 py-5 sm:px-7">
+      <header className="flex items-start justify-between border-b border-warm px-5 py-5 sm:px-7">
         <div className="flex min-w-0 items-center gap-4">
           <ProductImageButton
             product={product}
@@ -139,14 +139,14 @@ function ProductDetails({
           />
           <div className="min-w-0">
             <p className="text-sm text-gray-500">{product.category}</p>
-            <h2 ref={titleRef} tabIndex={-1} id="product-details-title" className="mt-1 break-words text-xl font-bold text-gray-900 sm:text-2xl">
+            <h2 ref={titleRef} tabIndex={-1} id="product-details-title" className="font-serif mt-1 break-words text-xl font-bold text-ink sm:text-2xl">
               {product.name}
             </h2>
-            <p className="mt-2 font-semibold text-gray-900">{formatRupees(product.price)}</p>
+            <p className="mt-2 font-semibold text-ink">{formatRupees(product.price)}</p>
             <p className="mt-1 text-sm text-gray-600">
               {count > 0 ? (
                 <>
-                  <span aria-hidden="true" className="text-amber-500">★</span>{' '}
+                  <span aria-hidden="true" className="text-gold">★</span>{' '}
                   {average.toFixed(1)} out of 5 · {count} {count === 1 ? 'review' : 'reviews'}
                 </>
               ) : 'No reviews yet'}
@@ -170,8 +170,8 @@ function ProductDetails({
             <Link to="/login" className="font-semibold text-blue-700 underline">Sign in</Link> to review a product you’ve purchased.
           </p>
         ) : reviews && (
-          <form onSubmit={submitReview} className="space-y-3 rounded-xl border border-gray-200 bg-gray-50 p-4">
-            <h3 className="font-bold text-gray-900">{ownReview ? 'Edit your review' : 'Write a review'}</h3>
+          <form onSubmit={submitReview} className="space-y-3 rounded-xl border border-warm bg-gray-50 p-4">
+            <h3 className="font-bold text-ink">{ownReview ? 'Edit your review' : 'Write a review'}</h3>
             {!ownReview && (
               <p className="text-sm text-gray-600">Use the account email from your paid order to leave a verified review.</p>
             )}
@@ -195,7 +195,7 @@ function ProductDetails({
                     <span className="sr-only">{value} {value === 1 ? 'star' : 'stars'}</span>
                     <span
                       aria-hidden="true"
-                      className={`block rounded-md px-2 py-1 text-2xl leading-none hover:bg-amber-100 peer-focus-visible:outline-2 peer-focus-visible:outline-blue-600 ${value <= rating ? 'text-amber-500' : 'text-gray-400'}`}
+                      className={`block rounded-md px-2 py-1 text-2xl leading-none hover:bg-amber-100 peer-focus-visible:outline-2 peer-focus-visible:outline-blue-600 ${value <= rating ? 'text-gold' : 'text-gray-400'}`}
                     >
                       {value <= rating ? '★' : '☆'}
                     </span>
@@ -214,7 +214,7 @@ function ProductDetails({
                   setComment(event.target.value);
                   setSaved(false);
                 }}
-                className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900"
+                className="mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-ink"
               />
             </label>
             {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
@@ -222,7 +222,7 @@ function ProductDetails({
               <button
                 type="submit"
                 disabled={isSaving || rating === 0}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                className="rounded-lg bg-forest px-4 py-2 text-sm font-semibold text-white hover:bg-forest-hover disabled:opacity-50"
               >
                 {isSaving ? 'Saving…' : ownReview ? 'Update review' : 'Submit review'}
               </button>
@@ -232,7 +232,7 @@ function ProductDetails({
         )}
 
         <section aria-labelledby="product-reviews-title" className={reviews || !authUser ? '' : 'md:col-span-2'}>
-          <h3 id="product-reviews-title" className="text-lg font-bold text-gray-900">Customer reviews</h3>
+          <h3 id="product-reviews-title" className="text-lg font-bold text-ink">Customer reviews</h3>
           {includesSampleReviews && <p className="mt-1 text-sm text-gray-500">The overall rating includes sample reviews.</p>}
           {loadError ? (
             <p role="alert" className="mt-3 text-sm text-red-700">
@@ -257,7 +257,7 @@ function ProductDetails({
               {reviews.map((review) => (
                 <li key={review.id} className="py-4">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <p className="break-all text-sm font-semibold text-gray-900">{review.user_name}</p>
+                    <p className="break-all text-sm font-semibold text-ink">{review.user_name}</p>
                     {review.is_sample ? (
                       <span className="text-xs font-medium text-slate-600">Sample review</span>
                     ) : (
@@ -270,7 +270,7 @@ function ProductDetails({
                     </time>
                   </div>
                   <p className="mt-1 text-sm" aria-label={`Rated ${review.rating} out of 5`}>
-                    <span aria-hidden="true" className="text-amber-500">{'★'.repeat(review.rating)}</span>
+                    <span aria-hidden="true" className="text-gold">{'★'.repeat(review.rating)}</span>
                     <span aria-hidden="true" className="text-gray-400">{'☆'.repeat(5 - review.rating)}</span>
                   </p>
                   {review.comment && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-700">{review.comment}</p>}
@@ -281,8 +281,8 @@ function ProductDetails({
         </section>
       </div>
       {relatedProducts.length > 0 && (
-        <section aria-labelledby="related-products-title" className="border-t border-gray-200 px-5 py-5 sm:px-7">
-          <h3 id="related-products-title" className="text-lg font-bold text-gray-900">You May Also Like</h3>
+        <section aria-labelledby="related-products-title" className="border-t border-warm px-5 py-5 sm:px-7">
+          <h3 id="related-products-title" className="text-lg font-bold text-ink">You May Also Like</h3>
           <ul className="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 pt-1">
             {relatedProducts.map((item) => (
               <li key={item.id} className="min-w-0 shrink-0 basis-3/4 snap-start sm:basis-[calc((100%_-_1.5rem)/3)]">
@@ -296,9 +296,9 @@ function ProductDetails({
                   type="button"
                   disabled={isSaving}
                   onClick={() => onSelectProduct(item)}
-                  className="flex w-full flex-col rounded-xl border border-gray-200 p-2 text-left hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50"
+                  className="flex w-full flex-col rounded-xl border border-warm p-2 text-left hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50"
                 >
-                  <span className="mt-2 break-words text-sm font-semibold text-gray-900">{item.name}</span>
+                  <span className="mt-2 break-words text-sm font-semibold text-ink">{item.name}</span>
                   <span className="mt-auto pt-1 text-sm text-gray-600">{formatRupees(item.price)}</span>
                 </button>
               </li>
