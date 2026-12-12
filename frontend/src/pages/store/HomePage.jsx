@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Heart, Truck, ShieldCheck, RotateCcw } from 'lucide-react';
-import ProductImage from '../../components/ProductImage';
+import ImageLightboxModal from '../../components/ImageLightboxModal';
+import ProductImageButton from '../../components/ProductImageButton';
 import { fetchProducts, fetchWishlist, toggleWishlist } from '../../services/api';
 import { formatRupees } from '../../utils/currency';
 import ProductDetailsModal from './ProductDetailsModal';
@@ -33,6 +34,7 @@ export default function HomePage({
   const [loadedFiltersKey, setLoadedFiltersKey] = useState('');
   const [loadedProductsSource, setLoadedProductsSource] = useState(null);
   const [filterError, setFilterError] = useState(null);
+  const [lightboxProduct, setLightboxProduct] = useState(null);
   const [detailsProduct, setDetailsProduct] = useState(null);
   const [wishlistIds, setWishlistIds] = useState(null);
   const [showWishlist, setShowWishlist] = useState(false);
@@ -246,7 +248,13 @@ export default function HomePage({
                       key={product.id}
                       className="relative bg-white border border-gray-200 rounded-xl p-5"
                     >
-                      <ProductImage src={product.image_url} className="aspect-[4/3] w-full rounded-lg" />
+                      <ProductImageButton
+                        product={product}
+                        onEnlarge={setLightboxProduct}
+                        className="w-full rounded-lg"
+                        imageClassName="aspect-[4/3] w-full"
+                        showLabel
+                      />
                       <button
                         type="button"
                         aria-label={`Wishlist ${product.name}`}
@@ -316,6 +324,13 @@ export default function HomePage({
           </div>
         </section>
       </div>
+      {lightboxProduct && (
+        <ImageLightboxModal
+          imageUrl={lightboxProduct.image_url}
+          productName={lightboxProduct.name}
+          onClose={() => setLightboxProduct(null)}
+        />
+      )}
       {detailsProduct && (
         <ProductDetailsModal
           product={detailsProduct}

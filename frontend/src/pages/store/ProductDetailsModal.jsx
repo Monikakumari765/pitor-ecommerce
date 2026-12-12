@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, X } from 'lucide-react';
-import ProductImage from '../../components/ProductImage';
+import ImageLightboxModal from '../../components/ImageLightboxModal';
+import ProductImageButton from '../../components/ProductImageButton';
 import { fetchProductReviews, saveProductReview } from '../../services/api';
 import { formatRupees } from '../../utils/currency';
 
@@ -72,6 +73,7 @@ function ProductDetails({
   onSelectProduct,
   onReviewSaved,
 }) {
+  const [lightboxProduct, setLightboxProduct] = useState(null);
   const [reviews, setReviews] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -129,7 +131,12 @@ function ProductDetails({
     <>
       <header className="flex items-start justify-between border-b border-gray-200 px-5 py-5 sm:px-7">
         <div className="flex min-w-0 items-center gap-4">
-          <ProductImage src={product.image_url} className="h-20 w-20 shrink-0 rounded-xl sm:h-28 sm:w-28" />
+          <ProductImageButton
+            product={product}
+            onEnlarge={setLightboxProduct}
+            className="shrink-0 rounded-xl"
+            imageClassName="h-20 w-20 sm:h-28 sm:w-28"
+          />
           <div className="min-w-0">
             <p className="text-sm text-gray-500">{product.category}</p>
             <h2 ref={titleRef} tabIndex={-1} id="product-details-title" className="mt-1 break-words text-xl font-bold text-gray-900 sm:text-2xl">
@@ -279,13 +286,18 @@ function ProductDetails({
           <ul className="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 pt-1">
             {relatedProducts.map((item) => (
               <li key={item.id} className="min-w-0 shrink-0 basis-3/4 snap-start sm:basis-[calc((100%_-_1.5rem)/3)]">
+                <ProductImageButton
+                  product={item}
+                  onEnlarge={setLightboxProduct}
+                  className="w-full rounded-lg"
+                  imageClassName="aspect-[3/2] w-full"
+                />
                 <button
                   type="button"
                   disabled={isSaving}
                   onClick={() => onSelectProduct(item)}
-                  className="flex h-full w-full flex-col rounded-xl border border-gray-200 p-2 text-left hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50"
+                  className="flex w-full flex-col rounded-xl border border-gray-200 p-2 text-left hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50"
                 >
-                  <ProductImage src={item.image_url} className="aspect-[3/2] w-full rounded-lg" />
                   <span className="mt-2 break-words text-sm font-semibold text-gray-900">{item.name}</span>
                   <span className="mt-auto pt-1 text-sm text-gray-600">{formatRupees(item.price)}</span>
                 </button>
@@ -293,6 +305,13 @@ function ProductDetails({
             ))}
           </ul>
         </section>
+      )}
+      {lightboxProduct && (
+        <ImageLightboxModal
+          imageUrl={lightboxProduct.image_url}
+          productName={lightboxProduct.name}
+          onClose={() => setLightboxProduct(null)}
+        />
       )}
     </>
   );
