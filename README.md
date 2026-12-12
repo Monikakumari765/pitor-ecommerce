@@ -75,7 +75,7 @@ The repository includes a Render Blueprint in [`render.yaml`](render.yaml). Rend
 ### Render + Vercel
 
 1. Push the repository to GitHub and connect it to Render. In the Render dashboard, choose **New → Blueprint**, select this repository and branch, and apply `render.yaml` from the repository root.
-2. Render creates the managed PostgreSQL database `pitor-db` and the Docker web service `pitor-backend`. The backend gets `DATABASE_URL` from Render's private database connection string, a generated `JWT_SECRET`, and `/health` health checks. The Go application applies the schema migration when it starts.
+2. The Blueprint explicitly selects the Free plan for both resources. Render Free Postgres expires after 30 days and each workspace can have one active Free database ([Render Free limits](https://render.com/docs/free#free-postgres)). Render creates the managed PostgreSQL database `pitor-db` and the Docker web service `pitor-backend`. The backend gets `DATABASE_URL` from Render's private database connection string, a generated `JWT_SECRET`, and `/health` health checks. The Go application applies the schema migration when it starts.
 3. Wait for `pitor-backend` to finish deploying, then copy its public URL, such as `https://pitor-backend.onrender.com`. Confirm that `https://<backend-host>/health` returns `{"database":"connected","status":"ok"}`.
 4. In Vercel, import the same repository. Set the project **Root Directory** to `frontend`, keep the Vite build command `npm run build` and output directory `dist`, and add this production environment variable:
 
