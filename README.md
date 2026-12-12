@@ -58,7 +58,7 @@ The browser app is served by Vite during development. The Go API serves `/api` r
 - **Customer self-service cancellation:** `POST /api/orders/{id}/cancel` lets the authenticated owner cancel a `PENDING` or `PAID` order. The order transition, stock restoration, and `CUSTOMER_CANCELLED` audit entries commit atomically; later fulfillment states cannot be cancelled by the customer.
 - **Itemized PDF invoices:** customers can download invoices from their order history with line items, discounts, and an included GST breakdown.
 - **ACID boundaries:** an order, its items, stock deductions, and deduction audit rows commit together. A failure before commit rolls back the complete checkout.
-- **JWT authentication and role checks:** account registration and login return signed bearer tokens. Inventory restocking and order status changes require a valid `ADMIN` token; product browsing and guest checkout remain public.
+- **JWT authentication and role checks:** Google sign-in and email/password accounts return signed bearer tokens. Checkout requires an account. The order list, inventory restocking, and order status changes require an `ADMIN` token.
 
 The migration seeds a demo administrator: `admin@pitor.com` / `admin123`. Use it to explore the admin dashboard locally, then replace the demo account credentials and `JWT_SECRET` before deploying.
 
@@ -126,7 +126,7 @@ Use Go 1.23+, Node.js 20.19+ on the 20.x line or 22.12+, npm, and PostgreSQL.
    npm run dev
    ```
 
-   Open the local URL printed by Vite, typically `http://localhost:5173`. Set `VITE_API_URL` to the Go API base URL if it differs from the default `http://localhost:8080/api`. Docker Compose builds the frontend with `/api` so Nginx can forward requests on the same origin.
+   Open the local URL printed by Vite, typically `http://localhost:5173`. Set `VITE_API_URL` to the Go API base URL if it differs from the default `http://localhost:8080/api`. Docker Compose builds the frontend with `/api` so Nginx can forward requests on the same origin. Follow the [Firebase setup](frontend/README.md#enable-google-sign-in) to enable Google sign-in.
 
 ## Stress and Integration Tests
 
@@ -152,18 +152,19 @@ The health check is `GET /health`. It returns a JSON status and checks the Postg
 | `POST` | `/products/{id}/reviews` | Write or update a verified-buyer review | Requires a bearer token and a qualifying purchase; `{"rating":5,"comment":"Works well"}` | `200` saved review |
 | `GET` | `/wishlist` | List saved products | Requires a bearer token | `200` product array |
 | `POST` | `/wishlist/{productId}/toggle` | Save or remove a product | Requires a bearer token | `200` product ID and wishlist state |
-| `POST` | `/reservations` | Hold cart inventory for ten minutes | `{"customer_email":"avery@example.com","items":[{"product_id":1,"quantity":1}]}` | `201` reservation ID(s) and expiration |
+| `GET` | `/delivery-zones/{pincode}` | Check delivery availability | Six-digit Indian pincode | `200` city, ETA and COD status, `400` invalid format, or `404` outside the service area |
+| `POST` | `/reservations` | Hold stock for the authenticated account for ten minutes | Bearer token and `{"items":[{"product_id":1,"quantity":1}]}` | `201` reservation ID(s) and expiration |
 | `POST` | `/coupons/validate` | Check coupon eligibility and calculate a discount | `{"code":"PITOR10","subtotal":600}` | `200` coupon quote |
 | `POST` | `/inventory/{productId}/restock` | Add available stock | Requires an `ADMIN` bearer token; `{"quantity": 10}` | `200` updated inventory |
-| `GET` | `/orders` | List orders with their items | No body | `200` order array |
-| `POST` | `/orders` | Create an order | Requires `Idempotency-Key` (1–100 chars); body shown below | `201` new order; `200` replay |
+| `GET` | `/orders` | List orders with their items | Requires an `ADMIN` bearer token | `200` order array |
+| `POST` | `/orders` | Create an order | Bearer token and `Idempotency-Key` (1–100 chars), with the account email in the request body | `201` new order; `200` replay |
 | `GET` | `/my-orders` | List orders for the authenticated account email | Requires a bearer token | `200` order array with product name, SKU, and image |
 | `GET` | `/orders/{id}/invoice` | Download an itemized invoice | Requires a bearer token for the order owner or an admin | `200` PDF attachment |
 | `POST` | `/orders/{id}/cancel` | Cancel the authenticated customer's order | Requires a bearer token; only `PENDING` and `PAID` orders can be cancelled | `200` cancelled order; inventory is restored |
-| `POST` | `/orders/{id}/simulate-payment` | Simulate a legacy payment outcome in mock mode | `{"event_type":"payment.succeeded"}` or `{"event_type":"payment.failed"}` | `200` payment event result and order status |
-| `POST` | `/payments/razorpay/create-order` | Create or reuse a Razorpay payment order for a pending Pitor order | `{"order_id":123}` and the same `Idempotency-Key` header used to create the Pitor order | `200` Razorpay order ID, amount in paise, key ID, and mode |
-| `POST` | `/payments/razorpay/mock-authorize` | Authorize a mock payment or cancel it and restore stock | Mock mode only; `{"razorpay_order_id":"order_mock_...","status":"success"}` or `"failed"` | `200` mock payment ID, Razorpay-compatible signature, and order status |
-| `POST` | `/payments/razorpay/verify` | Verify a Razorpay signature, confirm capture in live mode, and atomically mark the order paid | `order_id`, `razorpay_order_id`, `razorpay_payment_id`, and `razorpay_signature` | `200` verified order status and payment ID |
+| `POST` | `/orders/{id}/simulate-payment` | Simulate a legacy payment outcome in mock mode | Admin bearer token and `{"event_type":"payment.succeeded"}` or `{"event_type":"payment.failed"}` | `200` payment event result and order status |
+| `POST` | `/payments/razorpay/create-order` | Create or reuse a Razorpay payment order for a pending Pitor order | Bearer token for the order owner, `{"order_id":123}`, and the same `Idempotency-Key` header used to create the Pitor order | `200` Razorpay order ID, amount in paise, key ID, and mode |
+| `POST` | `/payments/razorpay/mock-authorize` | Authorize a mock payment or cancel it and restore stock | Bearer token for the order owner, mock mode only, and `{"razorpay_order_id":"order_mock_...","status":"success"}` or `"failed"` | `200` mock payment ID, Razorpay-compatible signature, and order status |
+| `POST` | `/payments/razorpay/verify` | Verify a Razorpay signature, confirm capture in live mode, and atomically mark the order paid | Bearer token for the order owner and `order_id`, `razorpay_order_id`, `razorpay_payment_id`, and `razorpay_signature` | `200` verified order status and payment ID |
 | `POST` | `/webhooks/payment` | Process a signed payment event | `X-Pitor-Signature` is the lowercase hex HMAC-SHA256 of the exact raw JSON body, keyed with `WEBHOOK_SECRET` | `200` processed or duplicate event result |
 | `POST` | `/admin/stream-ticket` | Create a one-time ticket for the admin event stream | Requires an `ADMIN` bearer token | `200` short-lived ticket |
 | `GET` | `/admin/stream` | Receive live admin events over SSE | Requires a valid one-time `ticket` query parameter | `text/event-stream` |
@@ -172,14 +173,15 @@ The health check is `GET /health`. It returns a JSON status and checks the Postg
 | `POST` | `/admin/products` | Create a product, initialize inventory, and record its starting stock | Requires an `ADMIN` bearer token; fields: `sku`, `name`, `category`, `price`, `image_url`, `initial_stock` | `201` created product |
 | `PATCH` | `/orders/{id}/status` | Advance or cancel an order | Requires an `ADMIN` bearer token; `{"status": "PAID"}` | `200` updated order |
 
-Send admin credentials on protected requests as `Authorization: Bearer <token>`. The login and registration response contains `token` and `user` fields.
+Send the account token on protected requests as `Authorization: Bearer <token>`. The login and registration response contains `token` and `user` fields.
 
-Login, registration, and order creation each allow a burst of five requests per IP and refill at five requests per minute. Public API routes share a 60-request burst and refill at 60 requests per minute. Rate limits apply per backend instance. Behind a reverse proxy, set `TRUSTED_PROXY_CIDRS` to the comma-separated addresses or networks of your forwarding proxies so the backend can use client IPs from `X-Forwarded-For`.
+Login, registration, Firebase token exchange, and order creation each allow a burst of five requests per IP and refill at five requests per minute. Public API routes share a 60-request burst and refill at 60 requests per minute. Rate limits apply per backend instance. Behind a reverse proxy, set `TRUSTED_PROXY_CIDRS` to the comma-separated addresses or networks of your forwarding proxies so the backend can use client IPs from `X-Forwarded-For`.
 
 Example checkout:
 
 ```http
 POST /api/orders
+Authorization: Bearer <token>
 Content-Type: application/json
 Idempotency-Key: checkout-unique-client-token
 
@@ -192,6 +194,8 @@ Idempotency-Key: checkout-unique-client-token
 ```
 
 Order status updates accept `PENDING` → `PAID` → `PACKED` → `SHIPPED` → `DELIVERED`, or `CANCELLED` from any state before delivery. Invalid transitions return `409`. A checkout without enough stock also returns `409`; invalid request data returns `400`, and missing products or orders return `404`.
+
+The pincode checker treats `delivery_zones` as the storefront's service area. Migration 006 seeds `800001`, `110001`, `560001`, and `400001`. Add the pincodes your business serves with their city and express availability. Standard zones show a 2–3 day estimate. Checkout uses online payment. The cart tracks a ₹499 merchandise subtotal for free express delivery in eligible zones.
 
 The legacy simulator accepts `payment.succeeded` and `payment.failed` for orders without a Razorpay order ID. The legacy webhook validates `X-Pitor-Signature` against the exact request body with `WEBHOOK_SECRET`. Razorpay Checkout uses the Razorpay verification endpoint.
 

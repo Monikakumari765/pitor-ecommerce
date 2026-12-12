@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowDownRight, Heart, ShoppingBag, Grid2X2, Headphones, Shirt, Lamp, Sparkles, Dumbbell, BookOpen } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { ArrowDownRight, Heart, ShoppingBag, Grid2X2, Headphones, Shirt, Lamp, Sparkles, Dumbbell, BookOpen, Search, X } from 'lucide-react';
 import ImageLightboxModal from '../../components/ImageLightboxModal';
 import QuantityStepper from '../../components/QuantityStepper';
 import ProductImage from '../../components/ProductImage';
 import ProductImageButton from '../../components/ProductImageButton';
-import { fetchProducts, fetchWishlist, toggleWishlist } from '../../services/api';
+import ProductGridSkeleton from '../../components/ProductGridSkeleton';
+import { useWishlist } from '../../hooks/useWishlist';
 import { formatRupees } from '../../utils/currency';
 import ProductDetailsModal from './ProductDetailsModal';
 
@@ -21,17 +22,45 @@ const CATEGORIES = [
 
 export default function HomePage({
   authUser,
-  searchQuery = '',
-  submittedSearchQuery = null,
   addToCart,
   updateQuantity,
   products = [],
   isLoading = false,
+  catalogError,
   refreshProducts,
-  clearSearch,
+  notify,
+  toast,
+  delivery,
+  onSelectDeliveryZone,
   cart = [],
 }) {
-  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const searchInputRef = useRef(null);
+  const showWishlist = params.get('wishlist') === '1';
+  function setShowWishlist(show) {
+    if (show === showWishlist) return;
+    const next = new URLSearchParams(params);
+    if (show) next.set('wishlist', '1');
+    else next.delete('wishlist');
+    setParams(next, { replace: true });
+  }
+
+  useEffect(() => {
+    if (location.hash === '#catalog') document.getElementById('catalog')?.scrollIntoView();
+  }, [location]);
+
+  useEffect(() => {
+    function focusSearch(event) {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented ||
+        event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input, textarea, select')) ||
+        document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      searchInputRef.current?.focus();
+    }
+    window.addEventListener('keydown', focusSearch);
+    return () => window.removeEventListener('keydown', focusSearch);
+  }, []);
   const [recentIds, setRecentIds] = useState(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('pitor_recent_products') || '[]');
@@ -52,142 +81,101 @@ export default function HomePage({
 
   const recentProducts = recentIds.map((id) => products.find((product) => product.id === id)).filter(Boolean);
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
-  const [filterAttempt, setFilterAttempt] = useState(0);
   const [selectedSort, setSelectedSort] = useState('');
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
-  const [filteredProducts, setFilteredProducts] = useState([]);
-  const [loadedFiltersKey, setLoadedFiltersKey] = useState('');
-  const [loadedProductsSource, setLoadedProductsSource] = useState(null);
-  const [filterError, setFilterError] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchFilter, setSearchFilter] = useState('');
   const [lightboxProduct, setLightboxProduct] = useState(null);
   const [detailsProduct, setDetailsProduct] = useState(null);
-  const [wishlistIds, setWishlistIds] = useState(null);
-  const [showWishlist, setShowWishlist] = useState(false);
-  const [pendingWishlistProduct, setPendingWishlistProduct] = useState(null);
-  const [wishlistError, setWishlistError] = useState('');
-  const [wishlistAttempt, setWishlistAttempt] = useState(0);
-  const searchFilter =
-    (searchQuery === submittedSearchQuery ? searchQuery : debouncedSearchQuery).trim();
-  const activeCategory = searchFilter ? 'All Categories' : selectedCategory;
-  const categoryFilter = activeCategory === 'All Categories' ? '' : activeCategory;
-  const filtersKey = JSON.stringify([searchFilter, categoryFilter, selectedSort, filterAttempt]);
-  const isFiltering = loadedFiltersKey !== filtersKey || loadedProductsSource !== products;
-  const visibleProducts = showWishlist
-    ? filteredProducts.filter((product) => wishlistIds?.has(product.id))
-    : filteredProducts;
+  const { ids: wishlistIds, synced: wishlistSynced, error: wishlistError, pending: pendingWishlistProduct, toggle: changeWishlist, reload: reloadWishlist } = useWishlist(authUser, notify);
+  const categoryFilter = selectedCategory === 'All Categories' ? '' : selectedCategory;
+  const query = searchFilter.toLowerCase();
+  const visibleProducts = products.filter((product) => (
+    (!showWishlist || wishlistIds.has(product.id)) &&
+    (!categoryFilter || product.category === categoryFilter) &&
+    (!query || [product.name, product.sku, product.category].some((value) => value?.toLowerCase().includes(query)))
+  ));
+  const sortProducts = {
+    price_asc: (left, right) => left.price - right.price,
+    price_desc: (left, right) => right.price - left.price,
+    top_rated: (left, right) => right.avg_rating - left.avg_rating || right.review_count - left.review_count,
+    stock_asc: (left, right) => left.available_stock - right.available_stock,
+  }[selectedSort];
+  if (sortProducts) visibleProducts.sort(sortProducts);
 
   useEffect(() => {
-    if (!authUser) return;
-    const controller = new AbortController();
-    fetchWishlist(controller.signal)
-      .then((savedProducts) => {
-        if (!controller.signal.aborted) {
-          setWishlistIds(new Set(savedProducts.map((product) => product.id)));
-        }
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) {
-          setWishlistError(error.response?.data?.error || 'Could not load your wishlist.');
-        }
-      });
-    return () => controller.abort();
-  }, [authUser, wishlistAttempt]);
-
-  const changeWishlist = async (productId) => {
-    if (!authUser) {
-      navigate('/login');
-      return;
-    }
-    if (!wishlistIds || pendingWishlistProduct !== null) return;
-    setPendingWishlistProduct(productId);
-    setWishlistError('');
-    try {
-      const { wishlisted } = await toggleWishlist(productId);
-      setWishlistIds((current) => {
-        const next = new Set(current);
-        if (wishlisted) next.add(productId);
-        else next.delete(productId);
-        return next;
-      });
-    } catch (error) {
-      setWishlistIds(null);
-      setWishlistError(error.response?.data?.error || 'Could not update your wishlist. Try again.');
-      setWishlistAttempt((attempt) => attempt + 1);
-    } finally {
-      setPendingWishlistProduct(null);
-    }
-  };
-
-  useEffect(() => {
-    const timeoutID = window.setTimeout(() => {
-      setDebouncedSearchQuery(searchQuery);
-    }, 300);
+    const timeoutID = window.setTimeout(() => setSearchFilter(searchQuery.trim()), 300);
     return () => window.clearTimeout(timeoutID);
   }, [searchQuery]);
 
-  useEffect(() => {
-    let isCurrent = true;
-    fetchProducts({
-      search: searchFilter,
-      category: categoryFilter,
-      sort: selectedSort,
-    })
-      .then((result) => {
-        if (isCurrent) {
-          setFilteredProducts(result);
-          setLoadedFiltersKey(filtersKey);
-          setLoadedProductsSource(products);
-          setFilterError(null);
-        }
-      })
-      .catch(() => {
-        if (isCurrent) {
-          setLoadedFiltersKey(filtersKey);
-          setLoadedProductsSource(products);
-          setFilterError({
-            key: filtersKey,
-            message: 'Could not load products. Please try again.',
-          });
-        }
-      });
-    return () => {
-      isCurrent = false;
-    };
-  }, [categoryFilter, filtersKey, products, searchFilter, selectedSort]);
+  function clearSearch() {
+    setSearchQuery('');
+    setSearchFilter('');
+  }
 
   function browseCategory(category) {
-    clearSearch();
-    setDebouncedSearchQuery('');
     setSelectedCategory(category);
     setShowWishlist(false);
   }
 
+  function resetFilters() {
+    clearSearch();
+    setSelectedCategory('All Categories');
+    setSelectedSort('');
+  }
+
   return (
     <main className="storefront mx-auto max-w-7xl px-4 pb-16 pt-5 sm:px-6 lg:px-8">
-      {!searchFilter && (
-        <section className="store-hero" aria-labelledby="hero-title">
-          <div className="store-hero-copy">
-            <h1 id="hero-title" className="font-serif">Everyday finds.<br /><em>Better living.</em></h1>
-            <p>Discover essentials for your home, wardrobe, and everything in between.</p>
-            <a href="#catalog">
-              Explore the shop <ArrowDownRight className="h-5 w-5" aria-hidden="true" />
-            </a>
-          </div>
-          <div className="store-hero-art" aria-hidden="true">
-            <img
-              src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1000&q=85"
-              alt=""
-            />
-          </div>
-        </section>
-      )}
+      <section className="store-hero mb-5" aria-labelledby="hero-title">
+        <div className="store-hero-copy">
+          <h1 id="hero-title" className="font-serif">Everyday finds.<br /><em>Better living.</em></h1>
+          <p>Discover essentials for your home, wardrobe, and everything in between.</p>
+          <a href="#store-search">
+            Explore the shop <ArrowDownRight className="h-5 w-5" aria-hidden="true" />
+          </a>
+        </div>
+        <div className="store-hero-art" aria-hidden="true">
+          <img
+            src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1000&q=85"
+            alt=""
+          />
+        </div>
+      </section>
+
+      <form
+        id="store-search"
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSearchFilter(searchQuery.trim());
+        }}
+        className="mx-auto mb-5 flex w-full max-w-3xl min-w-0 scroll-mt-28 items-center gap-2 rounded-xl border border-warm bg-white p-2 shadow-sm"
+      >
+        <Search aria-hidden="true" className="ml-2 size-5 shrink-0 text-forest" />
+        <input
+          ref={searchInputRef}
+          type="search"
+          aria-label="Search products"
+          aria-controls="catalog"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder="Search the shop"
+          className="min-w-0 flex-1 rounded-md px-2 py-2.5 text-sm sm:text-base [&::-webkit-search-cancel-button]:hidden"
+        />
+        {searchQuery ? (
+          <button type="button" aria-label="Clear search" onClick={() => {
+            clearSearch();
+            searchInputRef.current?.focus();
+          }} className="rounded-md p-2 text-stone-600 hover:bg-cream"><X aria-hidden="true" className="size-4" /></button>
+        ) : <kbd aria-hidden="true" className="hidden rounded border border-warm px-2 py-1 text-xs text-stone-600 sm:block">/</kbd>}
+        <button type="submit" className="shrink-0 rounded-lg bg-forest px-3 py-2.5 text-sm font-semibold text-white hover:bg-forest-hover sm:px-5">Search</button>
+      </form>
 
       <nav className="store-categories" aria-label="Product categories">
         {CATEGORIES.map(([category, label, Icon]) => (
           <button
             key={category}
             type="button"
-            aria-pressed={!showWishlist && !searchFilter && activeCategory === category}
+            aria-pressed={!showWishlist && selectedCategory === category}
             onClick={() => browseCategory(category)}
           >
             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -202,20 +190,18 @@ export default function HomePage({
           <h2 id="catalog-title" className="font-serif store-heading">
             {showWishlist ? 'Your wishlist' : searchFilter ? `Results for “${searchFilter}”` : categoryFilter || 'Shop all products'}
           </h2>
-          {!isLoading && !isFiltering && filterError?.key !== filtersKey && (!showWishlist || wishlistIds) && (
+          {!isLoading && !catalogError && (
             <span className="text-sm text-gray-600">{visibleProducts.length} {visibleProducts.length === 1 ? 'product' : 'products'}</span>
           )}
-          {authUser && (
-            <button
+          <button
               type="button"
               aria-pressed={showWishlist}
-              onClick={() => setShowWishlist((show) => !show)}
+              onClick={() => setShowWishlist(!showWishlist)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-warm px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 aria-pressed:border-rose-200 aria-pressed:bg-rose-50 aria-pressed:text-rose-700"
             >
               <Heart className="h-4 w-4" aria-hidden="true" />
-              Wishlist{wishlistIds ? ` (${wishlistIds.size})` : ''}
+              Wishlist ({wishlistIds.size})
             </button>
-          )}
         </div>
         <label className="text-sm font-medium text-gray-600">
           Sort by
@@ -235,34 +221,14 @@ export default function HomePage({
       {wishlistError && (
         <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
           {wishlistError}
-          {wishlistIds === null && (
-            <button
-              type="button"
-              className="ml-2 font-semibold underline"
-              onClick={() => {
-                setWishlistError('');
-                setWishlistAttempt((attempt) => attempt + 1);
-              }}
-            >
-              Reload wishlist
-            </button>
-          )}
+          <button type="button" className="ml-2 font-semibold underline" onClick={reloadWishlist}>Retry sync</button>
         </p>
       )}
-      {showWishlist && wishlistIds === null ? (
-        !wishlistError && <p className="rounded-xl border border-warm p-10 text-center text-gray-500">Loading wishlist…</p>
-      ) : isLoading || isFiltering ? (
-        <div className="border border-warm rounded-xl p-10 text-center text-gray-500">
-          Loading products…
-        </div>
-      ) : filterError?.key === filtersKey ? (
-        <div role="alert" className="border border-red-200 rounded-xl bg-red-50 p-10 text-center text-red-700">
-          {filterError.message}
-          <button type="button" className="ml-2 font-semibold underline" onClick={() => setFilterAttempt((attempt) => attempt + 1)}>
-            Retry
-          </button>
-        </div>
-      ) : visibleProducts.length > 0 ? (
+      {showWishlist && !wishlistSynced && !wishlistError && wishlistIds.size === 0 ? (
+        <ProductGridSkeleton label="Loading wishlist…" />
+      ) : isLoading ? (
+        <ProductGridSkeleton />
+      ) : catalogError && products.length === 0 ? null : visibleProducts.length > 0 ? (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 sm:gap-5">
           {visibleProducts.map((product) => {
             const quantity = cart.find((item) => item.id === product.id)?.quantity ?? 0;
@@ -286,7 +252,7 @@ export default function HomePage({
                   aria-label={`Wishlist ${product.name}`}
                   aria-pressed={wishlisted}
                   aria-busy={pendingWishlistProduct === product.id}
-                  disabled={Boolean(authUser) && (!wishlistIds || pendingWishlistProduct !== null)}
+                  disabled={!wishlistSynced || pendingWishlistProduct !== null}
                   onClick={() => void changeWishlist(product.id)}
                   className="absolute right-2 top-2 sm:right-3 sm:top-3 rounded-full border border-warm bg-white p-2 text-gray-600 shadow-sm hover:text-rose-600 disabled:opacity-60 aria-pressed:border-rose-200 aria-pressed:text-rose-600"
                 >
@@ -348,10 +314,14 @@ export default function HomePage({
         <div className="border border-warm rounded-xl p-10 text-center text-gray-500">
           {showWishlist
             ? wishlistIds.size === 0 ? 'Your wishlist is empty.' : 'No wishlist items match your filters.'
-            : 'No products match your filters.'}
-          {(searchFilter || categoryFilter || showWishlist) && (
-            <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={() => browseCategory('All Categories')}>
-              Browse all products
+            : 'No products found.'}
+          {showWishlist && wishlistIds.size === 0 ? (
+            <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={() => { resetFilters(); setShowWishlist(false); }}>
+              Browse products
+            </button>
+          ) : (
+            <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={resetFilters}>
+              Reset Filters
             </button>
           )}
         </div>
@@ -384,7 +354,10 @@ export default function HomePage({
       {detailsProduct && (
         <ProductDetailsModal
           product={detailsProduct}
-          products={products.length > 0 ? products : filteredProducts}
+          products={products}
+          delivery={delivery}
+          onSelectDeliveryZone={onSelectDeliveryZone}
+          toast={toast}
           authUser={authUser}
           onClose={() => setDetailsProduct(null)}
           onSelectProduct={viewProduct}

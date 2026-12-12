@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, X } from 'lucide-react';
 import ImageLightboxModal from '../../components/ImageLightboxModal';
+import PincodeCheck from '../../components/PincodeCheck';
+import Toast from '../../components/Toast';
 import ProductImageButton from '../../components/ProductImageButton';
 import { fetchProductReviews, saveProductReview } from '../../services/api';
 import { formatRupees } from '../../utils/currency';
@@ -18,6 +20,9 @@ export default function ProductDetailsModal({
   onReviewSaved,
   cart,
   onAddToCart,
+  delivery,
+  onSelectDeliveryZone,
+  toast,
 }) {
   const dialogRef = useRef(null);
   const titleRef = useRef(null);
@@ -57,6 +62,8 @@ export default function ProductDetailsModal({
         key={product.id}
         product={product}
         titleRef={titleRef}
+        delivery={delivery}
+        onSelectDeliveryZone={onSelectDeliveryZone}
         relatedProducts={relatedProducts}
         bundleProducts={bundleProducts}
         cart={cart}
@@ -68,6 +75,7 @@ export default function ProductDetailsModal({
         onSelectProduct={onSelectProduct}
         onReviewSaved={onReviewSaved}
       />
+      <Toast message={toast} />
     </dialog>
   );
 }
@@ -75,6 +83,8 @@ export default function ProductDetailsModal({
 function ProductDetails({
   product,
   titleRef,
+  delivery,
+  onSelectDeliveryZone,
   relatedProducts,
   bundleProducts,
   authUser,
@@ -182,6 +192,13 @@ function ProductDetails({
           <X aria-hidden="true" className="h-5 w-5" />
         </button>
       </header>
+
+      <section aria-labelledby="product-delivery-title" className="border-b border-warm bg-cream px-5 py-4 sm:px-7">
+        <h3 id="product-delivery-title" className="mb-3 font-serif text-lg font-bold">Check delivery</h3>
+        <div className="max-w-sm">
+          <PincodeCheck delivery={delivery} onSelect={onSelectDeliveryZone} />
+        </div>
+      </section>
 
       <div className="grid items-start gap-6 px-5 py-5 sm:px-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         {!authUser ? (

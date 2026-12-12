@@ -96,6 +96,12 @@ func TestMockAuthorizeUnavailableInLiveMode(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodPost, "/api/payments/razorpay/mock-authorize",
 		strings.NewReader(`{"razorpay_order_id":"order_123","status":"success"}`))
+	t.Setenv("JWT_SECRET", "razorpay-test-auth-secret")
+	token, err := signAuthToken(AuthUser{ID: 1, Role: "CUSTOMER"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusNotFound {
@@ -118,6 +124,12 @@ func TestRazorpayCreateOrderRejectsInvalidOrderID(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodPost, "/api/payments/razorpay/create-order",
 		strings.NewReader(`{"order_id":0}`))
+	t.Setenv("JWT_SECRET", "razorpay-test-auth-secret")
+	token, err := signAuthToken(AuthUser{ID: 1, Role: "CUSTOMER"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusBadRequest {

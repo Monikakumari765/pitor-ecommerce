@@ -70,8 +70,7 @@ type CreateOrderRequest struct {
 }
 
 type CreateReservationRequest struct {
-	CustomerEmail string `json:"customer_email"`
-	Items         []struct {
+	Items []struct {
 		ProductID int `json:"product_id"`
 		Quantity  int `json:"quantity"`
 	} `json:"items"`
@@ -119,10 +118,10 @@ func (handlers *APIHandlers) RegisterRoutes(router gin.IRouter) {
 	admin.GET("/audit-logs", handlers.GetAuditLogs)
 	admin.POST("/products", handlers.CreateProduct)
 	api.GET("/products", handlers.GetProducts)
-	api.POST("/reservations", handlers.CreateReservation)
+	api.POST("/reservations", middleware.AuthRequired(), handlers.CreateReservation)
 	api.POST("/inventory/:productId/restock", middleware.AuthRequired(), middleware.AdminOnly(), handlers.RestockInventory)
-	api.GET("/orders", handlers.GetOrders)
-	api.POST("/orders", handlers.CreateOrder)
+	api.GET("/orders", middleware.AuthRequired(), middleware.AdminOnly(), handlers.GetOrders)
+	api.POST("/orders", middleware.AuthRequired(), handlers.CreateOrder)
 	api.GET("/my-orders", middleware.AuthRequired(), handlers.GetMyOrders)
 	api.GET("/orders/:id/invoice", middleware.AuthRequired(), handlers.DownloadOrderInvoice)
 	api.POST("/orders/:id/cancel", middleware.AuthRequired(), handlers.CancelMyOrder)
@@ -318,9 +317,11 @@ func (handlers *APIHandlers) CreateReservation(c *gin.Context) {
 	for index, item := range request.Items {
 		items[index] = services.ReservationItem{ProductID: item.ProductID, Quantity: item.Quantity}
 	}
-	reservations, err := handlers.reservationService.ReserveStock(
-		c.Request.Context(), items, strings.TrimSpace(request.CustomerEmail),
-	)
+	email, ok := authenticatedEmail(c, handlers.pool)
+	if !ok {
+		return
+	}
+	reservations, err := handlers.reservationService.ReserveStock(c.Request.Context(), items, email)
 	if err != nil {
 		switch {
 		case errors.Is(err, services.ErrInvalidOrder):
@@ -479,7 +480,7 @@ func (handlers *APIHandlers) GetOrders(c *gin.Context) {
 }
 
 func (handlers *APIHandlers) GetMyOrders(c *gin.Context) {
-	email, ok := handlers.authenticatedEmail(c)
+	email, ok := authenticatedEmail(c, handlers.pool)
 	if !ok {
 		return
 	}
@@ -503,7 +504,7 @@ func (handlers *APIHandlers) DownloadOrderInvoice(c *gin.Context) {
 	isAdmin := c.GetString("role") == "ADMIN"
 	if !isAdmin {
 		var ok bool
-		email, ok = handlers.authenticatedEmail(c)
+		email, ok = authenticatedEmail(c, handlers.pool)
 		if !ok {
 			return
 		}
@@ -539,7 +540,7 @@ func (handlers *APIHandlers) CancelMyOrder(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "id must be a positive integer"})
 		return
 	}
-	email, ok := handlers.authenticatedEmail(c)
+	email, ok := authenticatedEmail(c, handlers.pool)
 	if !ok {
 		return
 	}
@@ -559,7 +560,7 @@ func (handlers *APIHandlers) CancelMyOrder(c *gin.Context) {
 	c.JSON(200, order)
 }
 
-func (handlers *APIHandlers) authenticatedEmail(c *gin.Context) (string, bool) {
+func authenticatedEmail(c *gin.Context, pool *pgxpool.Pool) (string, bool) {
 	userID, exists := c.Get("userID")
 	if !exists {
 		c.JSON(401, gin.H{"error": "authentication required"})
@@ -571,7 +572,7 @@ func (handlers *APIHandlers) authenticatedEmail(c *gin.Context) (string, bool) {
 		return "", false
 	}
 	var email string
-	if err := handlers.pool.QueryRow(c.Request.Context(),
+	if err := pool.QueryRow(c.Request.Context(),
 		`SELECT email FROM users WHERE id = $1`, id,
 	).Scan(&email); errors.Is(err, pgx.ErrNoRows) {
 		c.JSON(401, gin.H{"error": "authenticated account no longer exists"})
@@ -591,11 +592,19 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 		return
 	}
 
+	accountEmail, ok := authenticatedEmail(c, handlers.pool)
+	if !ok {
+		return
+	}
 	existingOrder, err := handlers.orderService.GetOrderByIdempotencyKey(
 		c.Request.Context(),
 		idempotencyKey,
 	)
 	if err == nil {
+		if existingOrder.CustomerEmail != accountEmail {
+			c.JSON(409, gin.H{"error": "Idempotency-Key is already in use"})
+			return
+		}
 		c.JSON(200, existingOrder)
 		return
 	}
@@ -624,6 +633,10 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "customer_email must be a valid email address"})
 		return
 	}
+	if !strings.EqualFold(email.Address, accountEmail) {
+		c.JSON(400, gin.H{"error": "customer_email must match the signed-in account"})
+		return
+	}
 
 	items := make([]services.CreateOrderItemInput, len(request.Items))
 	for index, item := range request.Items {
@@ -638,7 +651,7 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 		ReservationIDs:  request.ReservationIDs,
 		CouponCode:      request.CouponCode,
 		CustomerName:    strings.TrimSpace(request.CustomerName),
-		CustomerEmail:   strings.ToLower(strings.TrimSpace(request.CustomerEmail)),
+		CustomerEmail:   accountEmail,
 		ShippingAddress: address,
 		Items:           items,
 	})
@@ -664,6 +677,10 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 		return
 	}
 
+	if order.CustomerEmail != accountEmail {
+		c.JSON(409, gin.H{"error": "Idempotency-Key is already in use"})
+		return
+	}
 	statusCode := 200
 	if created {
 		statusCode = 201

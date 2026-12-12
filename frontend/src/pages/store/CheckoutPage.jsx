@@ -44,6 +44,7 @@ function loadRazorpayCheckout() {
 export default function CheckoutPage({
   cart = [],
   authUser,
+  deliveryZone,
   clearCart,
   refreshData,
 }) {
@@ -52,8 +53,8 @@ export default function CheckoutPage({
     email: authUser?.email ?? '',
     phone: '',
     address: '',
-    city: '',
-    postalCode: '',
+    city: deliveryZone?.city ?? '',
+    postalCode: deliveryZone?.pincode ?? '',
   });
   const [isLoadingAddresses, setIsLoadingAddresses] = useState(Boolean(authUser));
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -87,16 +88,14 @@ export default function CheckoutPage({
       fullName: address?.full_name ?? authUser?.name ?? '',
       phone: address?.phone ?? '',
       address: address?.address_line ?? '',
-      city: address?.city ?? '',
-      postalCode: address?.pincode ?? '',
+      city: address?.city ?? deliveryZone?.city ?? '',
+      postalCode: address?.pincode ?? deliveryZone?.pincode ?? '',
     }));
   }
 
   function changeShippingAddress(event) {
-    if (event.target.name !== 'email') {
-      setSelectedAddressId('');
-      setAddressNotice('');
-    }
+    setSelectedAddressId('');
+    setAddressNotice('');
     const { name, value } = event.target;
     setShippingAddress((current) => ({ ...current, [name]: value }));
   }
@@ -189,7 +188,6 @@ export default function CheckoutPage({
     setReservationError('');
     try {
       const result = await createReservation({
-        customer_email: shippingAddress.email,
         items: cart.map((item) => ({
           product_id: item.id,
           quantity: item.quantity,
@@ -215,7 +213,7 @@ export default function CheckoutPage({
     } finally {
       setIsReserving(false);
     }
-  }, [cart, isReserving, shippingAddress.email]);
+  }, [cart, isReserving]);
 
   useEffect(() => {
     if (cart.length > 0 && !initialReservationAttemptedRef.current) {
@@ -696,7 +694,7 @@ export default function CheckoutPage({
               </label>
               <label className="text-sm font-medium text-gray-700">
                 Email
-                <input required type="email" autoComplete="email" name="email" value={shippingAddress.email} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
+                <input readOnly type="email" autoComplete="email" name="email" value={shippingAddress.email} className={`${inputClassName} mt-1.5`} />
               </label>
               <label className="text-sm font-medium text-gray-700 sm:col-span-2">
                 Address
@@ -708,7 +706,7 @@ export default function CheckoutPage({
               </label>
               <label className="text-sm font-medium text-gray-700">
                 Postal Code
-                <input required autoComplete="postal-code" name="postalCode" value={shippingAddress.postalCode} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
+                <input required inputMode="numeric" pattern="[1-9][0-9]{5}" title="Enter a six-digit Indian pincode that starts with 1–9" autoComplete="postal-code" name="postalCode" value={shippingAddress.postalCode} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
               </label>
               {authUser && (
                 <label className="text-sm font-medium text-gray-700">

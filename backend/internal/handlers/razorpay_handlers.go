@@ -19,6 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pitor/backend/internal/middleware"
 	"pitor/backend/internal/services"
 )
 
@@ -143,7 +144,7 @@ func (handlers *RazorpayHandlers) Mode() string {
 }
 
 func (handlers *RazorpayHandlers) RegisterRoutes(router gin.IRouter) {
-	api := router.Group("/api/payments/razorpay")
+	api := router.Group("/api/payments/razorpay", middleware.AuthRequired())
 	api.POST("/create-order", handlers.CreateOrder)
 	api.POST("/mock-authorize", handlers.MockAuthorize)
 	api.POST("/verify", handlers.VerifyPayment)
@@ -166,6 +167,10 @@ func (handlers *RazorpayHandlers) CreateOrder(c *gin.Context) {
 		return
 	}
 
+	email, ok := authenticatedEmail(c, handlers.pool)
+	if !ok {
+		return
+	}
 	ctx := c.Request.Context()
 	tx, err := handlers.pool.Begin(ctx)
 	if err != nil {
@@ -178,7 +183,7 @@ func (handlers *RazorpayHandlers) CreateOrder(c *gin.Context) {
 	var orderStatus, existingRazorpayOrderID string
 	err = tx.QueryRow(ctx,
 		`SELECT (total_amount * 100)::bigint, status, COALESCE(razorpay_order_id, '')
-		 FROM orders WHERE id = $1 AND idempotency_key = $2 FOR UPDATE`, request.OrderID, idempotencyKey,
+		 FROM orders WHERE id = $1 AND idempotency_key = $2 AND customer_email = $3 FOR UPDATE`, request.OrderID, idempotencyKey, email,
 	).Scan(&amount, &orderStatus, &existingRazorpayOrderID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		handlers.writeError(c, services.ErrRazorpayOrderNotFound)
@@ -344,9 +349,24 @@ func (handlers *RazorpayHandlers) MockAuthorize(c *gin.Context) {
 		return
 	}
 
+	email, ok := authenticatedEmail(c, handlers.pool)
+	if !ok {
+		return
+	}
 	ctx := c.Request.Context()
 	var orderStatus string
 	if request.Status == "failed" {
+		var orderID int
+		err := handlers.pool.QueryRow(ctx, `SELECT id FROM orders WHERE razorpay_order_id = $1 AND customer_email = $2`,
+			request.RazorpayOrderID, email).Scan(&orderID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			handlers.writeError(c, services.ErrRazorpayOrderNotFound)
+			return
+		}
+		if err != nil {
+			handlers.writeError(c, err)
+			return
+		}
 		result, err := handlers.webhookService.ProcessMockRazorpayFailure(ctx, request.RazorpayOrderID, paymentID)
 		if err != nil {
 			handlers.writeError(c, err)
@@ -357,9 +377,9 @@ func (handlers *RazorpayHandlers) MockAuthorize(c *gin.Context) {
 		err := handlers.pool.QueryRow(ctx,
 			`UPDATE orders
 			 SET mock_authorized_payment_id = COALESCE(mock_authorized_payment_id, $2)
-			 WHERE razorpay_order_id = $1 AND (status = 'PENDING' OR
+			 WHERE razorpay_order_id = $1 AND customer_email = $3 AND (status = 'PENDING' OR
 			       (status = 'PAID' AND razorpay_payment_id = mock_authorized_payment_id))
-			 RETURNING status, mock_authorized_payment_id`, request.RazorpayOrderID, paymentID,
+			 RETURNING status, mock_authorized_payment_id`, request.RazorpayOrderID, paymentID, email,
 		).Scan(&orderStatus, &paymentID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = services.ErrRazorpayPaymentState
@@ -396,13 +416,17 @@ func (handlers *RazorpayHandlers) VerifyPayment(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "order_id, Razorpay order, payment, and signature are required"})
 		return
 	}
+	email, ok := authenticatedEmail(c, handlers.pool)
+	if !ok {
+		return
+	}
 	ctx := c.Request.Context()
 	var storedOrderID, storedPaymentID, orderStatus string
 	var amount int64
 	err := handlers.pool.QueryRow(ctx,
 		`SELECT COALESCE(razorpay_order_id, ''), COALESCE(razorpay_payment_id, ''),
 		        status, (total_amount * 100)::bigint
-		 FROM orders WHERE id = $1`, request.OrderID,
+		 FROM orders WHERE id = $1 AND customer_email = $2`, request.OrderID, email,
 	).Scan(&storedOrderID, &storedPaymentID, &orderStatus, &amount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		handlers.writeError(c, services.ErrRazorpayOrderNotFound)

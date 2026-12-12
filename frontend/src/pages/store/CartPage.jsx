@@ -1,15 +1,11 @@
 import { Link } from 'react-router-dom';
 import { Minus, Plus, Trash2, ShoppingBag, ArrowLeft } from 'lucide-react';
+import DeliveryProgress from '../../components/DeliveryProgress';
 import ProductImage from '../../components/ProductImage';
 import { formatRupees } from '../../utils/currency';
 
-export default function CartPage({ cart = [], updateQuantity, removeFromCart }) {
-  const subtotal = cart.reduce(
-    (total, item) => total + item.price * item.quantity,
-    0,
-  );
-  const shipping = subtotal === 0 || subtotal > 50 ? 0 : 5.99;
-  const total = subtotal + shipping;
+export default function CartPage({ cart = [], updateQuantity, removeFromCart, deliveryZone, onChooseLocation }) {
+  const subtotal = cart.reduce((sum, item) => sum + Math.round(item.price * 100) * item.quantity, 0) / 100;
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -74,23 +70,22 @@ export default function CartPage({ cart = [], updateQuantity, removeFromCart }) 
 
           <aside className="bg-white border border-gray-200 rounded-xl p-6 h-fit">
             <h2 className="text-xl font-bold text-gray-900 mb-6">Order Summary</h2>
+            <div className="mb-4">
+              <DeliveryProgress subtotal={subtotal} zone={deliveryZone} onChooseLocation={onChooseLocation} />
+            </div>
             <div className="space-y-3 text-sm">
               <div className="flex justify-between text-gray-600">
                 <span>Subtotal</span>
                 <span>{formatRupees(subtotal)}</span>
               </div>
-              <div className="flex justify-between text-gray-600">
-                <span>Shipping</span>
-                <span>{shipping === 0 ? 'Free' : formatRupees(shipping)}</span>
-              </div>
               <div className="border-t border-gray-200 pt-3 flex justify-between font-bold text-gray-900 text-base">
                 <span>Total</span>
-                <span>{formatRupees(total)}</span>
+                <span>{formatRupees(subtotal)}</span>
               </div>
             </div>
             <Link
               to="/checkout"
-              className="w-full mt-6 bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700"
+              className="mt-6 block w-full rounded-lg bg-forest py-3 text-center font-semibold text-white hover:bg-forest-hover"
             >
               Proceed to Checkout
             </Link>

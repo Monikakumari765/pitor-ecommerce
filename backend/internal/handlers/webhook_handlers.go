@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pitor/backend/internal/middleware"
 	"pitor/backend/internal/services"
 )
 
@@ -43,7 +44,7 @@ func (handlers *WebhookHandlers) RegisterRoutes(router gin.IRouter) {
 }
 
 func (handlers *WebhookHandlers) RegisterSimulationRoute(router gin.IRouter) {
-	router.POST("/api/orders/:id/simulate-payment", handlers.SimulatePayment)
+	router.POST("/api/orders/:id/simulate-payment", middleware.AuthRequired(), middleware.AdminOnly(), handlers.SimulatePayment)
 }
 
 func (handlers *WebhookHandlers) HandlePaymentWebhook(c *gin.Context) {

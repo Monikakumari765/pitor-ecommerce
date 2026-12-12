@@ -1,18 +1,18 @@
 import { useEffect, useId, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ShoppingBag, X } from 'lucide-react';
+import Toast from './Toast';
+import DeliveryProgress from './DeliveryProgress';
 import ProductImage from './ProductImage';
 import QuantityStepper from './QuantityStepper';
 import { formatRupees } from '../utils/currency';
 
-const freeExpressMinimum = 499;
 
-export default function QuickCartDrawer({ cart, deliveryZone, products, onClose, onChooseLocation, updateQuantity }) {
+export default function QuickCartDrawer({ cart, deliveryZone, products, onClose, onChooseLocation, updateQuantity, toast }) {
   const isCheckingOut = useLocation().pathname === '/checkout';
   const dialogRef = useRef(null);
   const titleId = useId();
   const subtotal = cart.reduce((sum, item) => sum + Math.round(item.price * 100) * item.quantity, 0) / 100;
-  const remaining = Math.max(0, freeExpressMinimum - subtotal);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -34,19 +34,9 @@ export default function QuickCartDrawer({ cart, deliveryZone, products, onClose,
           <button autoFocus type="button" onClick={onClose} aria-label="Close quick cart" className="rounded-full p-2 hover:bg-stone-100"><X className="size-5" /></button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
-          {deliveryZone?.express_available ? (
-            <div className="mb-4 rounded-xl border border-warm bg-white p-4">
-              <p aria-live="polite" className="text-sm font-semibold text-forest">
-                {remaining > 0 ? `Add ${formatRupees(remaining)} more for free express delivery` : 'Your cart qualifies for free express delivery'}
-              </p>
-              <progress aria-label="Progress toward free express delivery" value={Math.min(subtotal, freeExpressMinimum)} max={freeExpressMinimum} className="mt-2 h-2 w-full accent-forest" />
-              <p className="mt-1 text-xs text-stone-600">Estimated {deliveryZone.eta_minutes} mins to {deliveryZone.city} {deliveryZone.pincode}</p>
-            </div>
-          ) : (
-            <button type="button" onClick={onChooseLocation} className="mb-4 text-left text-sm font-semibold text-forest underline">
-              {deliveryZone ? `${deliveryZone.delivery_label} · Change pincode` : 'Check your pincode for express delivery'}
-            </button>
-          )}
+          <div className="mb-4">
+            <DeliveryProgress subtotal={subtotal} zone={deliveryZone} onChooseLocation={onChooseLocation} />
+          </div>
           {cart.length ? (
             <ul className="divide-y divide-warm">
               {cart.map((item) => (
@@ -69,6 +59,7 @@ export default function QuickCartDrawer({ cart, deliveryZone, products, onClose,
             </div>
           )}
         </div>
+        <Toast message={toast} />
         {cart.length > 0 && (
           <footer className="border-t border-warm bg-white p-5">
             <p className="mb-3 flex justify-between font-bold"><span>Subtotal</span><span>{formatRupees(subtotal)}</span></p>

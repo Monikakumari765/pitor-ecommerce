@@ -43,17 +43,24 @@ func (h *DeliveryHandlers) getZone(c *gin.Context) {
 	var express bool
 	err := h.pool.QueryRow(c.Request.Context(), `SELECT city, eta_minutes, express_available
 		FROM delivery_zones WHERE pincode = $1`, pincode).Scan(&city, &minutes, &express)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Delivery is unavailable for this pincode."})
+		return
+	}
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not check delivery availability."})
 		return
 	}
 
 	result := gin.H{"pincode": pincode, "city": city, "eta_minutes": nil,
-		"express_available": false, "delivery_label": "2-3 Days Standard Delivery"}
+		"express_available": false, "delivery_label": "2–3 days",
+		"minimum_delivery_days": 2, "maximum_delivery_days": 3, "cod_available": false}
 	if express {
 		result["eta_minutes"] = minutes
 		result["express_available"] = true
 		result["delivery_label"] = fmt.Sprintf("%d mins", minutes)
+		result["minimum_delivery_days"] = 0
+		result["maximum_delivery_days"] = 0
 	}
 	c.JSON(http.StatusOK, result)
 }

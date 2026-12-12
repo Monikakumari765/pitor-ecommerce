@@ -24,8 +24,9 @@ export async function registerUser(payload) {
   return data;
 }
 
-export async function fetchProducts(filters = {}) {
+export async function fetchProducts(filters = {}, signal) {
   const { data } = await api.get('/products', {
+    signal,
     params: {
       search: filters.search || undefined,
       category: filters.category || undefined,
@@ -76,8 +77,8 @@ export async function createProduct(payload) {
   return data;
 }
 
-export async function fetchOrders() {
-  const { data } = await api.get('/orders');
+export async function fetchOrders(signal) {
+  const { data } = await api.get('/orders', { signal });
   return data;
 }
 
@@ -164,8 +165,15 @@ export async function createAdminStreamTicket() {
 }
 
 export async function fetchDeliveryZone(pincode, signal) {
-  const { data } = await api.get(`/delivery-zones/${encodeURIComponent(pincode)}`, { signal });
-  return data;
+  const { data } = await api.get(`/delivery-zones/${encodeURIComponent(pincode)}`, { signal, timeout: 10_000 });
+  if (String(data?.pincode) !== pincode || typeof data.city !== 'string' || !data.city.trim() ||
+      typeof data.delivery_label !== 'string' || typeof data.cod_available !== 'boolean' ||
+      typeof data.express_available !== 'boolean' ||
+      !Number.isInteger(data.minimum_delivery_days) || !Number.isInteger(data.maximum_delivery_days) ||
+      (data.express_available && (!Number.isInteger(data.eta_minutes) || data.eta_minutes <= 0))) {
+    throw new Error('Invalid delivery availability response');
+  }
+  return { ...data, pincode };
 }
 
 export async function fetchAddresses(signal) {
@@ -175,5 +183,10 @@ export async function fetchAddresses(signal) {
 
 export async function saveAddress(address) {
   const { data } = await api.post('/addresses', address);
+  return data;
+}
+
+export async function exchangeFirebaseToken(idToken, signal) {
+  const { data } = await api.post('/auth/firebase', { idToken }, { signal });
   return data;
 }

@@ -1,18 +1,40 @@
-import { Link, useNavigate } from 'react-router-dom';
-import { Search, ShoppingBag, User, LayoutDashboard, LogOut, Package, MapPin, Zap } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Heart, ChevronDown, ShoppingBag, User, LayoutDashboard, LogOut, Package, MapPin, Zap } from 'lucide-react';
 
 export default function Navbar({
   cartCount = 0,
-  searchQuery,
-  setSearchQuery,
-  onSearchSubmit,
   authUser,
+  authReady,
   onLogout,
   deliveryZone,
   onChooseLocation,
   onOpenCart,
 }) {
-  const navigate = useNavigate();
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef(null);
+  const profileButton = useRef(null);
+  const location = useLocation();
+  const profileName = authUser?.displayName || authUser?.name || authUser?.email;
+
+  useEffect(() => {
+    if (!profileOpen) return undefined;
+    function closeOutside(event) {
+      if (!profileRef.current?.contains(event.target)) setProfileOpen(false);
+    }
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') {
+        setProfileOpen(false);
+        profileButton.current?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [profileOpen]);
 
   return (
     <header className="store-header sticky top-0 z-50">
@@ -30,33 +52,6 @@ export default function Navbar({
           </button>
         </div>
 
-        {/* Search Input */}
-        <form
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onSearchSubmit?.(searchQuery);
-            navigate('/');
-          }}
-          className="store-search"
-        >
-          <input
-            type="search"
-            aria-label="Search products"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search the shop"
-            className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-4 pr-11 text-sm"
-          />
-          <button
-            type="submit"
-            aria-label="Search products"
-            className="absolute right-4 top-3 text-gray-400 hover:text-forest"
-          >
-            <Search className="w-4 h-4" />
-          </button>
-        </form>
-
         {/* Action Links */}
         <div className="store-actions">
           {authUser?.role === 'ADMIN' && <Link to="/admin" aria-label="Admin dashboard" className="flex items-center gap-1.5 hover:text-forest">
@@ -73,26 +68,27 @@ export default function Navbar({
             )}
           </button>
           {authUser ? (
-            <div className="contents">
-              <Link to="/orders" aria-label="My orders" className="flex items-center gap-1.5 hover:text-forest">
-                <Package className="w-4 h-4" />
-                <span>My Orders</span>
-              </Link>
-              <span className="hidden lg:inline text-gray-600">{authUser.name}</span>
-              <button
-                type="button"
-                onClick={onLogout}
-                aria-label="Log out"
-                className="flex items-center gap-1.5 hover:text-forest"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Logout</span>
+            <div className="relative" ref={profileRef}>
+              <button ref={profileButton} type="button" aria-expanded={profileOpen} aria-controls="profile-links" aria-label={`Account for ${profileName}`} onClick={() => setProfileOpen((open) => !open)} className="flex items-center gap-2 rounded-full px-1 py-1 hover:bg-cream">
+                {authUser.photoURL ? (
+                  <img src={authUser.photoURL} alt="" referrerPolicy="no-referrer" className="size-8 rounded-full bg-cream object-cover" />
+                ) : <User aria-hidden="true" className="size-5 text-forest" />}
+                <span className="hidden max-w-32 truncate md:inline">{profileName}</span>
+                <ChevronDown aria-hidden="true" className="size-4" />
               </button>
+              {profileOpen && (
+                <div id="profile-links" className="absolute right-0 top-full mt-2 w-48 rounded-xl border border-warm bg-white p-1.5 shadow-lg">
+                  <p className="truncate px-3 py-2 text-xs font-semibold text-stone-600">{profileName}</p>
+                  <Link to="/orders" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-cream"><Package className="size-4" aria-hidden="true" /> My Orders</Link>
+                  <Link to="/?wishlist=1#catalog" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-cream"><Heart className="size-4" aria-hidden="true" /> Wishlist</Link>
+                  <button type="button" onClick={() => { setProfileOpen(false); void onLogout(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-cream"><LogOut className="size-4" aria-hidden="true" /><span className="!inline">Logout</span></button>
+                </div>
+              )}
             </div>
-          ) : (
-            <Link to="/login" aria-label="Log in" className="flex items-center gap-1.5 hover:text-forest">
+          ) : authReady && (
+            <Link to="/login" state={location.pathname === '/login' ? location.state : { from: location.pathname + location.search + location.hash }} aria-label="Sign in" className="flex items-center gap-1.5 hover:text-forest">
               <User className="w-5 h-5" />
-              <span>Login</span>
+              <span className="!inline">Sign In</span>
             </Link>
           )}
         </div>

@@ -1,5 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useAuthSession } from './auth/useAuthSession';
+import Toast from './components/Toast';
+import RequireSignIn from './components/RequireSignIn';
+import { useDeliveryZone } from './hooks/useDeliveryZone';
+import { useToast } from './hooks/useToast';
 import Navbar from './components/Navbar';
 import DeliveryLocationModal from './components/DeliveryLocationModal';
 import QuickCartDrawer from './components/QuickCartDrawer';
@@ -13,56 +18,74 @@ import { fetchOrders, fetchProducts } from './services/api';
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 
 function App() {
-  const [authUser, setAuthUser] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('pitor_user') || 'null');
-    } catch {
-      return null;
-    }
-  });
-  const [searchQuery, setSearchQuery] = useState('');
-  const [submittedSearchQuery, setSubmittedSearchQuery] = useState(null);
-  const [deliveryZone, setDeliveryZone] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('pitor_delivery_zone') || 'null');
-    } catch {
-      return null;
-    }
-  });
+  const { user: authUser, ready: authReady, signInWithGoogle, signInWithPitor, logout } = useAuthSession();
+  const [toast, notify] = useToast();
+  const [delivery, selectDeliveryZone] = useDeliveryZone();
+  const deliveryZone = delivery.zone;
   const [shopDialog, setShopDialog] = useState(null);
   const [cart, setCart] = useState([]);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [backendError, setBackendError] = useState('');
+  const [ordersError, setOrdersError] = useState('');
+  const isAdmin = authUser?.role === 'ADMIN';
 
-  const refreshData = useCallback(async () => {
+  const refreshData = useCallback(async (signal) => {
     try {
-      const [liveProducts, liveOrders] = await Promise.all([
-        fetchProducts(),
-        fetchOrders(),
-      ]);
+      const liveProducts = await fetchProducts({}, signal);
+      if (signal?.aborted) return false;
       setProducts(liveProducts);
-      setOrders(liveOrders);
       setBackendError('');
       return true;
     } catch (error) {
+      if (signal?.aborted) return false;
       console.error('Unable to load storefront data from the backend:', error);
       setBackendError(
         'The Go backend is unavailable. Check that it is running at the configured API URL.',
       );
       return false;
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) setIsLoading(false);
     }
   }, []);
 
+  const refreshAdminOrders = useCallback(async (signal) => {
+    try {
+      const liveOrders = await fetchOrders(signal);
+      if (signal?.aborted) return false;
+      setOrders(liveOrders);
+      setOrdersError('');
+      return true;
+    } catch {
+      if (!signal?.aborted) setOrdersError('Could not load orders.');
+      return false;
+    }
+  }, []);
+
+  const refreshAdminData = useCallback(async () => {
+    const [catalogLoaded, ordersLoaded] = await Promise.all([refreshData(), refreshAdminOrders()]);
+    return catalogLoaded && ordersLoaded;
+  }, [refreshData, refreshAdminOrders]);
+
   useEffect(() => {
-    const timerId = window.setTimeout(() => {
-      void refreshData();
-    }, 0);
-    return () => window.clearTimeout(timerId);
+    const controller = new AbortController();
+    const start = window.setTimeout(() => void refreshData(controller.signal), 0);
+    return () => {
+      window.clearTimeout(start);
+      controller.abort();
+    };
   }, [refreshData]);
+
+  useEffect(() => {
+    if (!isAdmin) return undefined;
+    const controller = new AbortController();
+    const start = window.setTimeout(() => void refreshAdminOrders(controller.signal), 0);
+    return () => {
+      window.clearTimeout(start);
+      controller.abort();
+    };
+  }, [isAdmin, refreshAdminOrders]);
 
   const addToCart = (product) => {
     setCart((currentCart) => {
@@ -109,11 +132,22 @@ function App() {
   const closeLocation = () => setShopDialog(shopDialog === 'cart-location' ? 'cart' : null);
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
-  const logout = () => {
-    localStorage.removeItem('pitor_token');
-    localStorage.removeItem('pitor_user');
-    setAuthUser(null);
-  };
+  const previousCartCount = useRef(cartCount);
+  useEffect(() => {
+    const change = cartCount - previousCartCount.current;
+    previousCartCount.current = cartCount;
+    if (change > 0) notify(change === 1 ? 'Item added to your cart.' : `${change} items added to your cart.`);
+    if (change < 0) notify('Cart updated.');
+  }, [cartCount, notify]);
+
+  async function handleLogout() {
+    try {
+      await logout();
+      notify('Signed out.');
+    } catch {
+      notify('Could not sign out. Try again.');
+    }
+  }
 
   return (
     <BrowserRouter>
@@ -122,20 +156,14 @@ function App() {
         deliveryZone={deliveryZone}
         onChooseLocation={() => setShopDialog('location')}
         onOpenCart={() => setShopDialog('cart')}
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        onSearchSubmit={setSubmittedSearchQuery}
         authUser={authUser}
-        onLogout={logout}
+        authReady={authReady}
+        onLogout={handleLogout}
       />
       {isChoosingLocation && (
         <DeliveryLocationModal
-          deliveryZone={deliveryZone}
-          onSelect={(zone) => {
-            setDeliveryZone(zone);
-            closeLocation();
-            try { localStorage.setItem('pitor_delivery_zone', JSON.stringify(zone)); } catch { /* Location still works for this visit. */ }
-          }}
+          delivery={delivery}
+          onSelect={selectDeliveryZone}
           onClose={closeLocation}
         />
       )}
@@ -143,6 +171,7 @@ function App() {
         <QuickCartDrawer
           cart={cart}
           products={products}
+          toast={toast}
           deliveryZone={deliveryZone}
           updateQuantity={updateQuantity}
           onChooseLocation={() => setShopDialog('cart-location')}
@@ -157,7 +186,10 @@ function App() {
           {backendError}
           <button
             type="button"
-            onClick={refreshData}
+            onClick={() => {
+              setIsLoading(true);
+              void refreshData();
+            }}
             className="ml-3 underline underline-offset-2"
           >
             Retry
@@ -171,17 +203,16 @@ function App() {
             <HomePage
               key={authUser?.id ?? 'guest'}
               authUser={authUser}
-              searchQuery={searchQuery}
-              submittedSearchQuery={submittedSearchQuery}
+              notify={notify}
+              toast={toast}
+              delivery={delivery}
+              onSelectDeliveryZone={selectDeliveryZone}
               addToCart={addToCart}
               updateQuantity={updateQuantity}
               cart={cart}
-              clearSearch={() => {
-                setSearchQuery('');
-                setSubmittedSearchQuery('');
-              }}
               products={products}
               isLoading={isLoading}
+              catalogError={backendError}
               refreshProducts={refreshData}
             />
           }
@@ -191,6 +222,8 @@ function App() {
           element={
             <CartPage
               cart={cart}
+              deliveryZone={deliveryZone}
+              onChooseLocation={() => setShopDialog('location')}
               updateQuantity={updateQuantity}
               removeFromCart={removeFromCart}
             />
@@ -199,43 +232,47 @@ function App() {
         <Route
           path="/checkout"
           element={
-            <CheckoutPage
-              key={authUser?.id ?? 'guest'}
-              authUser={authUser}
-              cart={cart}
-              clearCart={clearCart}
-              refreshData={refreshData}
-            />
+            <RequireSignIn user={authUser} ready={authReady}>
+              <CheckoutPage
+                key={authUser?.id}
+                authUser={authUser}
+                deliveryZone={deliveryZone}
+                cart={cart}
+                clearCart={clearCart}
+                refreshData={refreshData}
+              />
+            </RequireSignIn>
           }
         />
         <Route
           path="/orders"
           element={
-            authUser ? (
-              <MyOrdersPage refreshData={refreshData} />
-            ) : (
-              <Navigate to="/login" replace />
-            )
+            <RequireSignIn user={authUser} ready={authReady}>
+              <MyOrdersPage key={authUser?.id} refreshData={refreshData} />
+            </RequireSignIn>
           }
         />
         <Route
           path="/admin"
           element={
-            authUser?.role === 'ADMIN' ? (
-              <Suspense fallback={<p role="status" className="p-8 text-sm text-gray-600">Loading dashboard…</p>}>
-                <AdminDashboard
-                  products={products}
-                  orders={orders}
-                  refreshData={refreshData}
-                />
-              </Suspense>
-            ) : (
-              <Navigate to="/login" replace />
-            )
+            <RequireSignIn user={authUser} ready={authReady}>
+              {isAdmin ? (
+                <Suspense fallback={<p role="status" className="p-8 text-sm text-gray-600">Loading dashboard…</p>}>
+                  {ordersError && (
+                    <p role="alert" className="bg-red-50 px-4 py-3 text-center text-sm text-red-800">
+                      {ordersError}
+                      <button type="button" onClick={() => void refreshAdminOrders()} className="ml-3 underline">Retry</button>
+                    </p>
+                  )}
+                  <AdminDashboard products={products} orders={orders} refreshData={refreshAdminData} />
+                </Suspense>
+              ) : <Navigate to="/" replace />}
+            </RequireSignIn>
           }
         />
-        <Route path="/login" element={<LoginPage onAuthenticated={setAuthUser} />} />
+        <Route path="/login" element={<LoginPage onAuthenticated={signInWithPitor} onGoogleSignIn={signInWithGoogle} notify={notify} />} />
       </Routes>
+      {!shopDialog && <Toast message={toast} />}
     </BrowserRouter>
   );
 }

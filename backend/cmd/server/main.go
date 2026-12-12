@@ -142,6 +142,7 @@ func limitAPIRoutes() gin.HandlerFunc {
 	strict := map[string]gin.HandlerFunc{
 		"/api/auth/login":    middleware.RateLimitMiddleware(5.0/60, 5),
 		"/api/auth/register": middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/auth/firebase": middleware.RateLimitMiddleware(5.0/60, 5),
 		"/api/orders":        middleware.RateLimitMiddleware(5.0/60, 5),
 	}
 	return func(c *gin.Context) {
