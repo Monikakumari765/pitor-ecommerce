@@ -18,8 +18,10 @@ import CheckoutPage from './pages/store/CheckoutPage';
 import LoginPage from './pages/store/LoginPage';
 import MyOrdersPage from './pages/store/MyOrdersPage';
 import { fetchOrders, fetchProducts } from './services/api';
+import { catalogPreview } from './data/catalogPreview';
 
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const emptyProducts = [];
 
 function App() {
   const {
@@ -34,8 +36,9 @@ function App() {
   const addressBook = useSavedDeliveryAddresses(deliveryAccount);
   const deliveryZone = delivery.zone;
   const [shopDialog, setShopDialog] = useState(null);
-  const [products, setProducts] = useState([]);
-  const { cart, bundles, addToCart, addBundle, clearCart, removeFromCart, updateQuantity } = useCart(products);
+  const [liveCatalog, setLiveCatalog] = useState(null);
+  const products = liveCatalog ?? catalogPreview;
+  const { cart, bundles, addToCart, addBundle, clearCart, removeFromCart, updateQuantity } = useCart(liveCatalog ?? emptyProducts);
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [backendError, setBackendError] = useState('');
@@ -46,7 +49,7 @@ function App() {
     try {
       const liveProducts = await fetchProducts({}, signal);
       if (signal?.aborted) return false;
-      setProducts(liveProducts);
+      setLiveCatalog(liveProducts);
       setBackendError('');
       return true;
     } catch (error) {
@@ -81,9 +84,15 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const start = window.setTimeout(() => void refreshData(controller.signal), 0);
+    let retry;
+    const start = window.setTimeout(async () => {
+      if (!await refreshData(controller.signal) && !controller.signal.aborted) {
+        retry = window.setTimeout(() => void refreshData(controller.signal), 4000);
+      }
+    }, 0);
     return () => {
       window.clearTimeout(start);
+      window.clearTimeout(retry);
       controller.abort();
     };
   }, [refreshData]);
@@ -154,7 +163,15 @@ function App() {
           onClose={() => setShopDialog(null)}
         />
       )}
-      {backendError && (
+      {!liveCatalog ? (
+        <div role="status" className="border-b border-warm bg-paper px-4 py-2 text-center text-sm text-forest">
+          {isLoading ? 'Connecting to the shop. Browse the catalog while prices and stock load.' : 'You’re viewing the catalog preview. Connect to see live prices and stock or add items to your cart.'}
+          {!isLoading && <button type="button" className="ml-2 font-semibold underline" onClick={() => {
+            setIsLoading(true);
+            void refreshData();
+          }}>Retry connection</button>}
+        </div>
+      ) : backendError && (
         <div
           role="alert"
           className="bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-800"
@@ -187,7 +204,7 @@ function App() {
               updateQuantity={updateQuantity}
               cart={cart}
               products={products}
-              isLoading={isLoading}
+              isLoading={isLoading && products.length === 0}
               catalogError={backendError}
               refreshProducts={refreshData}
             />
@@ -199,7 +216,7 @@ function App() {
             <BundleBuilderPage
               products={products}
               cart={cart}
-              isLoading={isLoading}
+              isLoading={isLoading && products.length === 0}
               catalogError={backendError}
               onAddBundle={(ids) => {
                 if (!addBundle(ids)) return false;
@@ -259,7 +276,7 @@ function App() {
                       <button type="button" onClick={() => void refreshAdminOrders()} className="ml-3 underline">Retry</button>
                     </p>
                   )}
-                  <AdminDashboard products={products} orders={orders} refreshData={refreshAdminData} />
+                  <AdminDashboard products={liveCatalog ?? emptyProducts} orders={orders} refreshData={refreshAdminData} />
                 </Suspense>
               ) : <Navigate to="/" replace />}
             </RequireSignIn>

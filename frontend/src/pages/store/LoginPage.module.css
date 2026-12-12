@@ -1,13 +1,13 @@
 .card {
-  --account-forest: #162B20;
-  --account-rule: #E5E1D8;
+  --account-forest: var(--brand-forest);
+  --account-rule: var(--border-warm);
   margin-inline: auto;
   max-width: 448px;
   padding: 40px 36px;
-  border: 1px solid #DEDAD0;
-  border-radius: 4px;
-  background: #FCFBF8;
-  box-shadow: 0 12px 32px rgba(20, 35, 25, 0.06);
+  border: 1px solid var(--account-rule);
+  border-top: 3px solid var(--accent-gold);
+  border-radius: var(--store-corner);
+  background: var(--surface-paper);
 }
 
 .heading {
@@ -24,7 +24,7 @@
 .title {
   margin-top: 8px;
   color: var(--account-forest);
-  font: 400 30px/1.2 Georgia, 'Playfair Display', serif;
+  font: 400 2.15rem/1.2 var(--font-serif);
 }
 
 .subtitle,
@@ -39,7 +39,7 @@
 .demoButton,
 .submit {
   width: 100%;
-  border-radius: 4px;
+  border-radius: var(--store-corner);
   font-size: 14px;
   font-weight: 600;
   transition: background-color 160ms ease, border-color 160ms ease;
@@ -47,8 +47,8 @@
 
 .googleButton,
 .demoButton {
-  border: 1px solid #C8C4B8;
-  background: #FFFFFF;
+  border: 1px solid var(--account-rule);
+  background: var(--surface-paper);
   color: #1F2421;
 }
 
@@ -68,7 +68,7 @@
 .googleButton:enabled:hover,
 .demoButton:enabled:hover {
   border-color: var(--account-forest);
-  background: #F5F3EE;
+  background: var(--bg-cream);
 }
 
 .googleNote {
@@ -134,8 +134,8 @@
   width: 100%;
   height: 44px;
   padding-inline: 12px;
-  border: 1px solid #CFCBC0;
-  border-radius: 3px;
+  border: 1px solid var(--account-rule);
+  border-radius: var(--store-corner);
   background: #FFFFFF;
   color: #1F2421;
   font-size: 16px;

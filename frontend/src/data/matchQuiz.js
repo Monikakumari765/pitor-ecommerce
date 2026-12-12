@@ -4,18 +4,18 @@ export const matchQuestions = [
   {
     title: 'What’s your style?',
     options: [
-      { label: 'Understated', icon: Leaf, categories: ['Home & Living', 'Books & Workspace', 'Fashion'] },
-      { label: 'Sporty', icon: Dumbbell, categories: ['Sports & Outdoors', 'Electronics'] },
-      { label: 'A little polished', icon: Sparkles, categories: ['Beauty & Personal Care', 'Fashion', 'Electronics'] },
+      { label: 'Understated', icon: Leaf, categories: ['Home & Living', 'Books & Workspace', 'Fashion', 'Apparel & Wardrobe'] },
+      { label: 'Sporty', icon: Dumbbell, categories: ['Sports & Outdoors', 'Electronics', 'Everyday Carry & Accessories'] },
+      { label: 'A little polished', icon: Sparkles, categories: ['Beauty & Personal Care', 'Fashion', 'Electronics', 'Wellness & Personal Care', 'Apparel & Wardrobe'] },
     ],
   },
   {
     title: 'What are you shopping for?',
     options: [
-      { label: 'Everyday use', icon: Coffee, categories: ['Home & Living', 'Beauty & Personal Care', 'Fashion'] },
-      { label: 'Work or study', icon: BookOpen, categories: ['Books & Workspace', 'Electronics'] },
-      { label: 'Getting out and about', icon: Shirt, categories: ['Sports & Outdoors', 'Fashion'] },
-      { label: 'A gift', icon: Gift, categories: ['Electronics', 'Beauty & Personal Care', 'Books & Workspace', 'Home & Living'] },
+      { label: 'Everyday use', icon: Coffee, categories: ['Home & Living', 'Beauty & Personal Care', 'Fashion', 'Wellness & Personal Care', 'Apparel & Wardrobe'] },
+      { label: 'Work or study', icon: BookOpen, categories: ['Books & Workspace', 'Electronics', 'Everyday Carry & Accessories'] },
+      { label: 'Getting out and about', icon: Shirt, categories: ['Sports & Outdoors', 'Fashion', 'Everyday Carry & Accessories', 'Apparel & Wardrobe'] },
+      { label: 'A gift', icon: Gift, categories: ['Electronics', 'Beauty & Personal Care', 'Books & Workspace', 'Home & Living', 'Wellness & Personal Care'] },
     ],
   },
   {
@@ -43,5 +43,5 @@ export function rankMatches(products, [styleAnswer, useAnswer, budgetAnswer]) {
     right.score - left.score ||
     (right.product.avg_rating ?? 0) - (left.product.avg_rating ?? 0) ||
     left.product.price - right.product.price ||
-    left.product.id - right.product.id).slice(0, 3);
+    (left.product.id - right.product.id || left.product.sku.localeCompare(right.product.sku))).slice(0, 3);
 }

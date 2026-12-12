@@ -40,11 +40,11 @@ const careBySku = {
 
 export function productEditorial(product) {
   return {
-    highlights: highlightsBySku[product.sku] ?? [
+    highlights: (product.tags?.length ? product.tags : highlightsBySku[product.sku]) ?? [
       `Selected for ${product.category.toLowerCase()}`,
       'Check the product label for material details',
       'Review the supplied instructions before first use',
     ],
-    care: careBySku[product.sku] ?? careByCategory[product.category] ?? 'Follow the care instructions supplied with the product and store it dry.',
+    care: product.care_notes || careBySku[product.sku] || careByCategory[product.category] || 'Follow the care instructions supplied with the product and store it dry.',
   };
 }

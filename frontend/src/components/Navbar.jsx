@@ -43,7 +43,7 @@ export default function Navbar({
           <span className="store-brand-mark">P</span>
           <span className="text-ink">pitor.</span>
         </Link>
-        <button type="button" onClick={onChooseLocation} aria-haspopup="dialog" className="store-location-trigger flex w-full min-w-0 items-center gap-2 justify-self-start rounded-xl border border-warm bg-cream px-3 py-2 text-left text-forest hover:bg-white sm:max-w-xs">
+        <button type="button" onClick={onChooseLocation} aria-haspopup="dialog" className="store-location-trigger flex w-full min-w-0 items-center gap-2 justify-self-start rounded-store border border-warm bg-paper px-3 py-2 text-left text-forest hover:bg-cream sm:max-w-xs">
           <MapPin aria-hidden="true" className="size-4 shrink-0" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-bold leading-tight">
@@ -82,7 +82,7 @@ export default function Navbar({
                 <ChevronDown aria-hidden="true" className="size-4" />
               </button>
               {profileOpen && (
-                <div id="profile-links" className="absolute right-0 top-full mt-2 w-48 rounded-xl border border-warm bg-white p-1.5 shadow-lg">
+                <div id="profile-links" className="absolute right-0 top-full mt-2 w-48 rounded-store border border-warm bg-paper p-1.5 shadow-md">
                   <p className="truncate px-3 py-2 text-xs font-semibold text-stone-600">{profileName}</p>
                   <Link to="/orders" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-cream"><Package className="size-4" aria-hidden="true" /> My Orders</Link>
                   <Link to="/?wishlist=1#catalog" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-cream"><Heart className="size-4" aria-hidden="true" /> Wishlist</Link>

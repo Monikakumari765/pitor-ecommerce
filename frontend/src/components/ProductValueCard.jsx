@@ -5,7 +5,8 @@ import { formatRupees } from '../utils/currency';
 export default function ProductValueCard({ product }) {
   const { highlights, care } = productEditorial(product);
   const direct = Math.round(product.price * 100);
-  const traditional = Math.round(direct * 1.25);
+  const reference = product.original_price > product.price ? Math.round(product.original_price * 100) : null;
+  const comparison = reference ?? Math.round(direct * 1.25);
 
   return (
     <details className="group rounded-xl border border-warm bg-cream">
@@ -25,11 +26,11 @@ export default function ProductValueCard({ product }) {
         <div className="rounded-xl border border-warm bg-white p-3 sm:p-4">
           <h3 className="font-semibold text-ink">Fair Price Comparison</h3>
           <dl className="mt-2 space-y-2 text-stone-700">
-            <div className="flex flex-wrap justify-between gap-x-2"><dt>Traditional Retail Price <span className="text-xs">(illustrative)</span></dt><dd>{formatRupees(traditional / 100)}</dd></div>
+            <div className="flex flex-wrap justify-between gap-x-2"><dt>{reference ? 'Reference price' : 'Illustrative retail price'}</dt><dd>{formatRupees(comparison / 100)}</dd></div>
             <div className="flex flex-wrap justify-between gap-x-2 font-semibold text-ink"><dt>Pitor Direct Price</dt><dd>{formatRupees(direct / 100)}</dd></div>
-            <div className="flex flex-wrap justify-between gap-x-2 border-t border-warm pt-2 font-semibold text-forest"><dt>Savings vs. illustration</dt><dd>{formatRupees((traditional - direct) / 100)}</dd></div>
+            <div className="flex flex-wrap justify-between gap-x-2 border-t border-warm pt-2 font-semibold text-forest"><dt>Price difference</dt><dd>{formatRupees((comparison - direct) / 100)}</dd></div>
           </dl>
-          <p className="mt-2 text-xs text-stone-600">The illustration adds a hypothetical 25% retail markup to Pitor’s price.</p>
+          {!reference && <p className="mt-2 text-xs text-stone-600">The illustration adds a hypothetical 25% retail markup to Pitor’s price.</p>}
         </div>
       </div>
     </details>

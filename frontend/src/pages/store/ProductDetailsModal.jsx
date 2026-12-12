@@ -117,6 +117,7 @@ function ProductDetails({
 
   const userId = authUser?.id;
   useEffect(() => {
+    if (product.preview) return undefined;
     const controller = new AbortController();
     fetchProductReviews(product.id, controller.signal)
       .then((result) => {
@@ -130,7 +131,7 @@ function ProductDetails({
         if (!controller.signal.aborted) setLoadError('Could not load reviews.');
       });
     return () => controller.abort();
-  }, [loadAttempt, product.id, userId]);
+  }, [loadAttempt, product.id, product.preview, userId]);
 
   const ownReview = reviews?.find((review) => review.user_id === userId);
   const includesSampleReviews = reviews?.some((review) => review.is_sample);
@@ -198,11 +199,12 @@ function ProductDetails({
       </header>
 
       <div className="space-y-3 px-5 py-4 sm:px-7">
+        {product.description && <p className="max-w-prose text-sm leading-relaxed text-stone-700">{product.description}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={onOpenQuiz} className="rounded-lg border border-forest px-3 py-2 text-left text-sm font-semibold text-forest hover:bg-cream">
             Not sure what to pick? Take a 15-second quiz
           </button>
-          <Link to={`/bundles?product=${product.id}`} onClick={onClose} className="rounded-lg bg-forest px-3 py-2 text-sm font-semibold text-white hover:bg-forest-hover">
+          <Link to={`/bundles?product=${encodeURIComponent(product.sku)}`} onClick={onClose} className="rounded-lg bg-forest px-3 py-2 text-sm font-semibold text-white hover:bg-forest-hover">
             Build a bundle with this product
           </Link>
         </div>
@@ -286,7 +288,9 @@ function ProductDetails({
         <section aria-labelledby="product-reviews-title" className={reviews || !authUser ? '' : 'md:col-span-2'}>
           <h3 id="product-reviews-title" className="text-lg font-bold text-ink">Customer reviews</h3>
           {includesSampleReviews && <p className="mt-1 text-sm text-gray-500">The overall rating includes sample reviews.</p>}
-          {loadError ? (
+          {product.preview ? (
+            <p className="mt-3 text-sm text-gray-600">Reviews load with the live catalog.</p>
+          ) : loadError ? (
             <p role="alert" className="mt-3 text-sm text-red-700">
               {loadError}{' '}
               <button
@@ -363,7 +367,7 @@ function ProductDetails({
           </ul>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <p className="text-sm font-bold">Selected total {formatRupees(bundleTotal)}</p>
-            <button type="button" disabled={!selectedBundle.length} onClick={() => {
+            <button type="button" disabled={product.preview || !selectedBundle.length} onClick={() => {
               selectedBundle.forEach(onAddToCart);
               setBundleMessage(`Added ${selectedBundle.length} ${selectedBundle.length === 1 ? 'item' : 'items'} to your cart.`);
             }} className="rounded-lg bg-forest px-4 py-2 text-sm font-semibold text-white hover:bg-forest-hover disabled:opacity-50">Add Selected to Cart</button>

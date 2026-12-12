@@ -28,20 +28,25 @@ type APIHandlers struct {
 }
 
 type Product struct {
-	ID                int     `json:"id"`
-	SKU               string  `json:"sku"`
-	Name              string  `json:"name"`
-	Category          string  `json:"category"`
-	Price             float64 `json:"price"`
-	ImageURL          string  `json:"image_url"`
-	AvailableStock    int     `json:"available_stock"`
-	ReservedStock     int     `json:"reserved_stock"`
-	AvgRating         float64 `json:"avg_rating"`
-	ReviewCount       int64   `json:"review_count"`
-	SampleReviewCount int64   `json:"sample_review_count"`
+	ID                int      `json:"id"`
+	SKU               string   `json:"sku"`
+	Name              string   `json:"name"`
+	Category          string   `json:"category"`
+	Price             float64  `json:"price"`
+	OriginalPrice     *float64 `json:"original_price"`
+	ImageURL          string   `json:"image_url"`
+	Description       string   `json:"description"`
+	CareNotes         string   `json:"care_notes"`
+	Tags              []string `json:"tags"`
+	AvailableStock    int      `json:"available_stock"`
+	ReservedStock     int      `json:"reserved_stock"`
+	AvgRating         float64  `json:"avg_rating"`
+	ReviewCount       int64    `json:"review_count"`
+	SampleReviewCount int64    `json:"sample_review_count"`
 }
 
-const productColumns = `p.id, p.sku, p.name, p.category, p.price, p.image_url,
+const productColumns = `p.id, p.sku, p.name, p.category, p.price, p.original_price, p.image_url,
+	p.description, p.care_notes, p.tags,
 	i.available_stock, i.reserved_stock, COALESCE(reviews.avg_rating, 0)::float8 AS avg_rating,
 	COALESCE(reviews.review_count, 0) AS review_count, COALESCE(reviews.sample_review_count, 0)`
 
@@ -399,7 +404,8 @@ func scanProduct(row pgx.CollectableRow) (Product, error) {
 	var product Product
 	err := row.Scan(
 		&product.ID, &product.SKU, &product.Name, &product.Category,
-		&product.Price, &product.ImageURL, &product.AvailableStock, &product.ReservedStock,
+		&product.Price, &product.OriginalPrice, &product.ImageURL, &product.Description, &product.CareNotes, &product.Tags,
+		&product.AvailableStock, &product.ReservedStock,
 		&product.AvgRating, &product.ReviewCount, &product.SampleReviewCount,
 	)
 	return product, err

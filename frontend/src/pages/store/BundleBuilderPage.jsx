@@ -5,34 +5,35 @@ import ProductGridSkeleton from '../../components/ProductGridSkeleton';
 import ProductImage from '../../components/ProductImage';
 import { bundleDiscountPaise, bundleDiscountPercent, bundleSize } from '../../utils/bundle';
 import { formatRupees } from '../../utils/currency';
+import { productMatchesSearch } from '../../utils/productSearch';
 
 export default function BundleBuilderPage({ products, cart, isLoading, catalogError, onAddBundle }) {
   const [params] = useSearchParams();
   const [selection, select] = useState(() => {
-    const productId = Number(params.get('product'));
-    return Number.isSafeInteger(productId) && productId > 0 ? [productId] : [];
+    const productKey = params.get('product');
+    return productKey ? [productKey] : [];
   });
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const catalog = new Map(products.map((product) => [product.id, product]));
+  const catalog = new Map(products.flatMap((product) => [[String(product.id), product], [product.sku, product]]));
   const selected = selection.map((id) => catalog.get(id)).filter(Boolean);
-  const selectedIds = selected.map(({ id }) => id);
+  const selectedSkus = selected.map(({ sku }) => sku);
   const hasStock = (product) => product.available_stock > (cart.find(({ id }) => id === product.id)?.quantity ?? 0);
   const ready = selected.length === bundleSize && selected.every(hasStock);
+  const canAdd = ready && selected.every((product) => !product.preview);
   const subtotalPaise = selected.reduce((sum, product) => sum + Math.round(product.price * 100), 0);
   const savings = ready ? bundleDiscountPaise(subtotalPaise) : 0;
-  const visible = products.filter(({ name, category }) =>
-    `${name} ${category}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = products.filter((product) => productMatchesSearch(product, query));
 
-  function toggle(id) {
+  function toggle(sku) {
     setError('');
-    select((current) => current.includes(id)
-      ? current.filter((entry) => entry !== id)
-      : [...selectedIds, id].slice(0, bundleSize));
+    select(selectedSkus.includes(sku)
+      ? selectedSkus.filter((entry) => entry !== sku)
+      : [...selectedSkus, sku].slice(0, bundleSize));
   }
 
   function addBundle() {
-    if (!ready || !onAddBundle(selectedIds)) {
+    if (!canAdd || !onAddBundle(selected.map(({ id }) => id))) {
       setError('Stock changed. Choose three available products to continue.');
       return;
     }
@@ -59,15 +60,16 @@ export default function BundleBuilderPage({ products, cart, isLoading, catalogEr
           {isLoading ? <ProductGridSkeleton /> : visible.length > 0 ? (
             <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
               {visible.map((product) => {
-                const picked = selectedIds.includes(product.id);
+                const picked = selectedSkus.includes(product.sku);
                 const available = hasStock(product);
                 return (
                   <li key={product.id} className="min-w-0">
-                    <button type="button" aria-pressed={picked} disabled={!picked && (!available || selected.length === bundleSize)} onClick={() => toggle(product.id)} className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-warm bg-white text-left hover:border-forest disabled:opacity-65 aria-pressed:border-forest aria-pressed:ring-1 aria-pressed:ring-forest">
+                    <button type="button" aria-pressed={picked} disabled={!picked && (!available || selected.length === bundleSize)} onClick={() => toggle(product.sku)} className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-warm bg-white text-left hover:border-forest disabled:opacity-65 aria-pressed:border-forest aria-pressed:ring-1 aria-pressed:ring-forest">
                       <ProductImage src={product.image_url} className="aspect-[4/3] w-full" />
                       <span className="flex w-full flex-1 flex-col p-3">
                         <span className="break-words font-semibold text-ink">{product.name}</span>
                         <span className="mt-1 text-sm text-stone-600">{formatRupees(product.price)}</span>
+                        {product.description && <span className="mt-1 line-clamp-2 text-xs text-stone-600">{product.description}</span>}
                         <span className="mt-auto flex items-center gap-1 pt-2 text-xs font-semibold text-forest">
                           {picked ? 'Selected' : !available ? 'Unavailable' : <><Plus className="size-4" aria-hidden="true" /> Select</>}
                         </span>
@@ -93,7 +95,7 @@ export default function BundleBuilderPage({ products, cart, isLoading, catalogEr
                   {product ? (
                     <>
                       <ProductImage src={product.image_url} className="mx-auto h-10 w-full rounded-lg border border-warm sm:h-14" />
-                      <button type="button" aria-label={`Remove ${product.name} from bundle`} onClick={() => toggle(product.id)} className="absolute right-0 top-0 grid size-7 place-items-center rounded-full border border-warm bg-white text-forest hover:bg-cream">
+                      <button type="button" aria-label={`Remove ${product.name} from bundle`} onClick={() => toggle(product.sku)} className="absolute right-0 top-0 grid size-7 place-items-center rounded-full border border-warm bg-white text-forest hover:bg-cream">
                         <X className="size-4" aria-hidden="true" />
                       </button>
                       <p className="mt-1 truncate text-xs font-medium text-ink" title={product.name}>{product.name}</p>
@@ -115,8 +117,8 @@ export default function BundleBuilderPage({ products, cart, isLoading, catalogEr
               {ready ? 'Bundle total' : 'Selected total'} {formatRupees((subtotalPaise - savings) / 100)}
             </p>
           </div>
-          <button type="button" onClick={addBundle} disabled={!ready} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-forest px-3 py-2.5 text-sm font-semibold text-white hover:bg-forest-hover disabled:opacity-55">
-            <PackagePlus className="size-4" aria-hidden="true" /> Add Bundle to Cart
+          <button type="button" onClick={addBundle} disabled={!canAdd} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-forest px-3 py-2.5 text-sm font-semibold text-white hover:bg-forest-hover disabled:opacity-55">
+            <PackagePlus className="size-4" aria-hidden="true" /> {ready && !canAdd ? 'Waiting for live stock' : 'Add Bundle to Cart'}
           </button>
         </aside>
       </div>

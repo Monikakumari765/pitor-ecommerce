@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowDownRight, Heart, ShoppingBag, Grid2X2, Headphones, Shirt, Lamp, Sparkles, Dumbbell, BookOpen, Search, X } from 'lucide-react';
+import { ArrowDownRight, Heart, ShoppingBag, Grid2X2, Shirt, Lamp, Sparkles, Briefcase, Search, X } from 'lucide-react';
 import MatchQuizModal from '../../components/MatchQuizModal';
 import ImageLightboxModal from '../../components/ImageLightboxModal';
 import QuantityStepper from '../../components/QuantityStepper';
@@ -9,17 +9,30 @@ import ProductImageButton from '../../components/ProductImageButton';
 import ProductGridSkeleton from '../../components/ProductGridSkeleton';
 import { useWishlist } from '../../hooks/useWishlist';
 import { formatRupees } from '../../utils/currency';
+import { productMatchesSearch } from '../../utils/productSearch';
 import ProductDetailsModal from './ProductDetailsModal';
 
 const CATEGORIES = [
-  ['All Categories', 'All products', Grid2X2],
-  ['Electronics', 'Electronics', Headphones],
-  ['Fashion', 'Fashion', Shirt],
+  ['', 'All', Grid2X2],
+  ['Apparel & Wardrobe', 'Apparel & Wardrobe', Shirt],
+  ['Everyday Carry & Accessories', 'Everyday Carry & Accessories', Briefcase],
   ['Home & Living', 'Home & Living', Lamp],
-  ['Beauty & Personal Care', 'Beauty & Care', Sparkles],
-  ['Sports & Outdoors', 'Sports & Outdoors', Dumbbell],
-  ['Books & Workspace', 'Books & Workspace', BookOpen],
+  ['Wellness & Personal Care', 'Wellness & Personal Care', Sparkles],
 ];
+
+const legacyCategories = {
+  Fashion: 'Apparel & Wardrobe',
+  Electronics: 'Everyday Carry & Accessories',
+  'Books & Workspace': 'Everyday Carry & Accessories',
+  'Beauty & Personal Care': 'Wellness & Personal Care',
+  'Sports & Outdoors': 'Wellness & Personal Care',
+};
+
+function storefrontCategory(product) {
+  if (product.sku === 'FASH-201' || product.sku === 'FASH-202') return 'Everyday Carry & Accessories';
+  if (product.sku === 'PIT-SPO-001') return 'Apparel & Wardrobe';
+  return legacyCategories[product.category] ?? product.category;
+}
 
 export default function HomePage({
   authUser,
@@ -75,34 +88,34 @@ export default function HomePage({
     try { localStorage.setItem('pitor_recent_products', JSON.stringify(recentIds)); } catch { /* Keep in-memory history. */ }
   }, [recentIds]);
 
-  function viewProduct(product, show = setDetailsProduct) {
-    setRecentIds((ids) => [product.id, ...ids.filter((id) => id !== product.id)].slice(0, 8));
+  function viewProduct(product, show = (item) => setDetailsSku(item.sku)) {
+    setRecentIds((ids) => [product.sku, ...ids.filter((id) => id !== product.sku && id !== product.id)].slice(0, 8));
     show(product);
   }
 
-  const recentProducts = recentIds.map((id) => products.find((product) => product.id === id)).filter(Boolean);
-  const [selectedCategory, setSelectedCategory] = useState('All Categories');
+  const recentProducts = [...new Set(recentIds.map((id) => products.find((product) => product.sku === id || product.id === id)).filter(Boolean))];
+  const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedSort, setSelectedSort] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFilter, setSearchFilter] = useState('');
   const [lightboxProduct, setLightboxProduct] = useState(null);
-  const [detailsProduct, setDetailsProduct] = useState(null);
+  const [detailsSku, setDetailsSku] = useState(null);
+  const detailsProduct = products.find((product) => product.sku === detailsSku);
   const [quizOpen, setQuizOpen] = useState(false);
   const { ids: wishlistIds, synced: wishlistSynced, error: wishlistError, pending: pendingWishlistProduct, toggle: changeWishlist, reload: reloadWishlist } = useWishlist(authUser, notify);
-  const categoryFilter = selectedCategory === 'All Categories' ? '' : selectedCategory;
-  const query = searchFilter.toLowerCase();
-  const visibleProducts = products.filter((product) => (
-    (!showWishlist || wishlistIds.has(product.id)) &&
-    (!categoryFilter || product.category === categoryFilter) &&
-    (!query || [product.name, product.sku, product.category].some((value) => value?.toLowerCase().includes(query)))
-  ));
+  const visibleProducts = products.filter((product) => {
+    const collection = storefrontCategory(product);
+    return (!showWishlist || wishlistIds.has(product.id)) &&
+      (!selectedCategory || collection === selectedCategory) &&
+      productMatchesSearch(product, searchFilter, collection);
+  });
   const sortProducts = {
     price_asc: (left, right) => left.price - right.price,
     price_desc: (left, right) => right.price - left.price,
     top_rated: (left, right) => right.avg_rating - left.avg_rating || right.review_count - left.review_count,
     stock_asc: (left, right) => left.available_stock - right.available_stock,
-  }[selectedSort];
-  if (sortProducts) visibleProducts.sort(sortProducts);
+  }[selectedSort] ?? ((left, right) => Number(Boolean(right.description)) - Number(Boolean(left.description)));
+  visibleProducts.sort(sortProducts);
 
   useEffect(() => {
     const timeoutID = window.setTimeout(() => setSearchFilter(searchQuery.trim()), 300);
@@ -121,13 +134,13 @@ export default function HomePage({
 
   function resetFilters() {
     clearSearch();
-    setSelectedCategory('All Categories');
+    setSelectedCategory('');
     setSelectedSort('');
   }
 
   return (
     <main className="storefront mx-auto max-w-7xl px-4 pb-16 pt-5 sm:px-6 lg:px-8">
-      <section className="store-hero mb-5" aria-labelledby="hero-title">
+      <section className="store-hero mb-6" aria-labelledby="hero-title">
         <div className="store-hero-copy">
           <h1 id="hero-title" className="font-serif">Everyday finds.<br /><em>Better living.</em></h1>
           <p>Discover essentials for your home, wardrobe, and everything in between.</p>
@@ -143,11 +156,11 @@ export default function HomePage({
         </div>
       </section>
 
-      <section aria-label="Personal shopping tools" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warm bg-cream p-3 sm:p-4">
-        <Link to="/bundles" className="rounded-lg bg-forest px-4 py-2.5 text-sm font-semibold text-white hover:bg-forest-hover">
-          Build Your Own Bundle <span className="ml-1 text-xs text-cream">· Save 15%</span>
+      <section aria-label="Personal shopping tools" className="mb-6 flex flex-wrap items-center justify-between gap-3 border-y border-warm py-3">
+        <Link to="/bundles" className="rounded-store px-3 py-2 text-sm font-semibold text-forest underline decoration-gold underline-offset-4 hover:bg-paper">
+          Build Your Own Bundle <span className="ml-1 text-xs text-gold">· Save 15%</span>
         </Link>
-        <button type="button" onClick={() => setQuizOpen(true)} disabled={isLoading || products.length === 0} className="rounded-lg border border-forest px-4 py-2.5 text-left text-sm font-semibold text-forest hover:bg-white disabled:opacity-50">
+        <button type="button" onClick={() => setQuizOpen(true)} disabled={isLoading || products.length === 0} className="rounded-store border border-warm bg-paper px-3 py-2 text-left text-sm font-semibold text-forest hover:border-forest disabled:opacity-50">
           Not sure what to pick? Take a 15-second quiz
         </button>
       </section>
@@ -159,7 +172,7 @@ export default function HomePage({
           event.preventDefault();
           setSearchFilter(searchQuery.trim());
         }}
-        className="mx-auto mb-5 flex w-full max-w-3xl min-w-0 scroll-mt-28 items-center gap-2 rounded-xl border border-warm bg-white p-2 shadow-sm"
+        className="mx-auto mb-5 flex w-full max-w-3xl min-w-0 scroll-mt-28 items-center gap-2 rounded-store border border-warm bg-paper p-2"
       >
         <Search aria-hidden="true" className="ml-2 size-5 shrink-0 text-forest" />
         <input
@@ -170,15 +183,15 @@ export default function HomePage({
           value={searchQuery}
           onChange={(event) => setSearchQuery(event.target.value)}
           placeholder="Search the shop"
-          className="min-w-0 flex-1 rounded-md px-2 py-2.5 text-sm sm:text-base [&::-webkit-search-cancel-button]:hidden"
+          className="min-w-0 flex-1 rounded-store px-2 py-2.5 text-sm sm:text-base [&::-webkit-search-cancel-button]:hidden"
         />
         {searchQuery ? (
           <button type="button" aria-label="Clear search" onClick={() => {
             clearSearch();
             searchInputRef.current?.focus();
-          }} className="rounded-md p-2 text-stone-600 hover:bg-cream"><X aria-hidden="true" className="size-4" /></button>
-        ) : <kbd aria-hidden="true" className="hidden rounded border border-warm px-2 py-1 text-xs text-stone-600 sm:block">/</kbd>}
-        <button type="submit" className="shrink-0 rounded-lg bg-forest px-3 py-2.5 text-sm font-semibold text-white hover:bg-forest-hover sm:px-5">Search</button>
+          }} className="rounded-store p-2 text-stone-600 hover:bg-cream"><X aria-hidden="true" className="size-4" /></button>
+        ) : <kbd aria-hidden="true" className="hidden rounded-store border border-warm px-2 py-1 text-xs text-stone-600 sm:block">/</kbd>}
+        <button type="submit" className="shrink-0 rounded-store bg-forest px-3 py-2.5 text-sm font-semibold text-white hover:bg-forest-hover sm:px-5">Search</button>
       </form>
 
       <nav className="store-categories" aria-label="Product categories">
@@ -199,7 +212,7 @@ export default function HomePage({
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 id="catalog-title" className="font-serif store-heading">
-            {showWishlist ? 'Your wishlist' : searchFilter ? `Results for “${searchFilter}”` : categoryFilter || 'Shop all products'}
+            {showWishlist ? 'Your wishlist' : searchFilter ? `Results for “${searchFilter}”` : selectedCategory || 'Shop all products'}
           </h2>
           {!isLoading && !catalogError && (
             <span className="text-sm text-gray-600">{visibleProducts.length} {visibleProducts.length === 1 ? 'product' : 'products'}</span>
@@ -208,7 +221,7 @@ export default function HomePage({
               type="button"
               aria-pressed={showWishlist}
               onClick={() => setShowWishlist(!showWishlist)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-warm px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 aria-pressed:border-rose-200 aria-pressed:bg-rose-50 aria-pressed:text-rose-700"
+              className="inline-flex items-center gap-1.5 rounded-store border border-warm bg-paper px-3 py-2 text-sm font-semibold text-forest hover:border-forest aria-pressed:border-rose-200 aria-pressed:bg-rose-50 aria-pressed:text-rose-700"
             >
               <Heart className="h-4 w-4" aria-hidden="true" />
               Wishlist ({wishlistIds.size})
@@ -219,7 +232,7 @@ export default function HomePage({
           <select
             value={selectedSort}
             onChange={(event) => setSelectedSort(event.target.value)}
-            className="ml-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700"
+            className="ml-2 rounded-store border border-warm bg-paper px-3 py-2 text-sm text-ink"
           >
             <option value="">Featured</option>
             <option value="top_rated">Top Rated</option>
@@ -249,7 +262,7 @@ export default function HomePage({
             return (
               <article
                 key={product.id}
-                className="store-card transition-all duration-300 hover:shadow-lg motion-reduce:transition-none"
+                className="store-card transition-colors duration-200 motion-reduce:transition-none"
               >
                 <ProductImageButton
                   product={product}
@@ -263,15 +276,15 @@ export default function HomePage({
                   aria-label={`Wishlist ${product.name}`}
                   aria-pressed={wishlisted}
                   aria-busy={pendingWishlistProduct === product.id}
-                  disabled={!wishlistSynced || pendingWishlistProduct !== null}
+                  disabled={product.preview || !wishlistSynced || pendingWishlistProduct !== null}
                   onClick={() => void changeWishlist(product.id)}
-                  className="absolute right-2 top-2 sm:right-3 sm:top-3 rounded-full border border-warm bg-white p-2 text-gray-600 shadow-sm hover:text-rose-600 disabled:opacity-60 aria-pressed:border-rose-200 aria-pressed:text-rose-600"
+                  className="absolute right-2 top-2 rounded-store border border-warm bg-paper p-2 text-gray-600 hover:text-rose-600 disabled:opacity-60 aria-pressed:border-rose-200 aria-pressed:text-rose-600 sm:right-3 sm:top-3"
                 >
                   <Heart aria-hidden="true" className={`h-5 w-5 ${wishlisted ? 'fill-current' : ''}`} />
                 </button>
                 <div className="store-card-body">
-                  <p className="text-xs text-gray-600">{product.category}</p>
-                  <h3 className="mt-1 font-semibold text-ink">
+                  <p className="text-[.7rem] font-semibold tracking-[.075em] text-stone-600 uppercase">{storefrontCategory(product)}</p>
+                  <h3 className="mt-1 font-serif text-base leading-snug font-semibold text-forest sm:text-lg">
                     <button
                       type="button"
                       onClick={() => viewProduct(product)}
@@ -284,12 +297,12 @@ export default function HomePage({
                     type="button"
                     onClick={() => viewProduct(product)}
                     className="mt-1 self-start text-left text-sm font-medium text-gray-600 hover:text-forest-hover hover:underline"
-                    aria-label={product.review_count > 0
+                    aria-label={product.preview ? `View details for ${product.name}` : product.review_count > 0
                       ? `Read reviews for ${product.name}, rated ${Number(product.avg_rating).toFixed(1)} out of 5 from ${product.review_count} reviews`
                       : `Open reviews for ${product.name}`}
                   >
                     <span aria-hidden="true" className="text-gold">★</span>{' '}
-                    {product.review_count > 0
+                    {product.preview ? 'View product details' : product.review_count > 0
                       ? `${Number(product.avg_rating).toFixed(1)} (${product.review_count})`
                       : 'No reviews yet'}
                   </button>
@@ -297,21 +310,21 @@ export default function HomePage({
                     <p className="text-xs text-gray-500">Includes sample reviews</p>
                   )}
                   <div className="mt-auto pt-4">
-                    <div>
-                      <p className="font-bold text-ink sm:text-lg">
+                    <div className="border-t border-warm pt-3">
+                      <p className="font-semibold text-ink tabular-nums sm:text-lg">
                         {formatRupees(product.price)}
                       </p>
-                      <p className={`text-xs ${stock > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                        {stock > 0 ? `${stock} in stock` : 'Out of stock'}
+                      <p className={`text-xs ${stock > 0 ? 'text-forest' : 'text-red-700'}`}>
+                        {product.preview ? 'Checking availability' : stock > 0 ? `${stock} in stock` : 'Out of stock'}
                       </p>
                     </div>
                     <div className="mt-2 grid min-h-10 animate-[quick-commerce-fade_.18s_ease-out] motion-reduce:animate-none" key={quantity > 0 ? 'stepper' : 'add'}>
                       {quantity > 0 ? (
                         <QuantityStepper name={product.name} quantity={quantity} stock={stock} onChange={(next) => updateQuantity(product.id, next)} />
                       ) : (
-                        <button type="button" onClick={() => addToCart(product)} disabled={stock <= 0} className="store-add !mt-0">
+                        <button type="button" onClick={() => addToCart(product)} disabled={product.preview || stock <= 0} className="store-add !mt-0">
                           <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          {stock <= 0 ? 'Sold out' : 'Add to cart'}
+                          {product.preview ? 'Awaiting stock check' : stock <= 0 ? 'Sold out' : 'Add to cart'}
                         </button>
                       )}
                     </div>
@@ -322,13 +335,17 @@ export default function HomePage({
           })}
         </div>
       ) : (
-        <div className="border border-warm rounded-xl p-10 text-center text-gray-500">
+        <div className="rounded-store border border-warm bg-paper p-10 text-center text-stone-600">
           {showWishlist
             ? wishlistIds.size === 0 ? 'Your wishlist is empty.' : 'No wishlist items match your filters.'
             : 'No products found.'}
           {showWishlist && wishlistIds.size === 0 ? (
             <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={() => { resetFilters(); setShowWishlist(false); }}>
               Browse products
+            </button>
+          ) : !showWishlist && selectedCategory && searchFilter ? (
+            <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={() => setSelectedCategory('')}>
+              Search all categories
             </button>
           ) : (
             <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={resetFilters}>
@@ -345,9 +362,9 @@ export default function HomePage({
           <ul className="mt-4 flex snap-x gap-3 overflow-x-auto px-1 py-1">
             {recentProducts.map((product) => (
               <li key={product.id} className="w-40 shrink-0 snap-start sm:w-48">
-                <button type="button" onClick={() => viewProduct(product)} className="block h-full w-full rounded-xl border border-warm bg-white p-2 text-left hover:border-forest">
-                  <ProductImage src={product.image_url} className="aspect-[4/3] rounded-lg" />
-                  <span className="mt-2 block break-words text-sm font-semibold">{product.name}</span>
+                <button type="button" onClick={() => viewProduct(product)} className="block h-full w-full rounded-store border border-warm bg-paper p-2 text-left hover:border-forest">
+                  <ProductImage src={product.image_url} className="aspect-[4/3] rounded-store" />
+                  <span className="mt-2 block break-words font-serif text-sm font-semibold">{product.name}</span>
                   <span className="mt-1 block text-xs text-stone-600">{formatRupees(product.price)}</span>
                 </button>
               </li>
@@ -370,7 +387,7 @@ export default function HomePage({
           onSelectDeliveryZone={onSelectDeliveryZone}
           toast={toast}
           authUser={authUser}
-          onClose={() => setDetailsProduct(null)}
+          onClose={() => setDetailsSku(null)}
           onSelectProduct={viewProduct}
           cart={cart}
           onAddToCart={addToCart}
