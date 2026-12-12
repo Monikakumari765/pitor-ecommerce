@@ -13,6 +13,7 @@ import {
   validateCoupon,
   verifyRazorpayPayment,
 } from '../../services/api';
+import { addressLine } from '../../utils/deliveryLocation';
 import { cartTotals } from '../../utils/bundle';
 import { formatRupees } from '../../utils/currency';
 
@@ -47,20 +48,22 @@ export default function CheckoutPage({
   bundles,
   authUser,
   deliveryZone,
+  localDeliveryAddresses = [],
   clearCart,
   refreshData,
 }) {
+  const currentDeliveryAddress = deliveryZone?.street ? addressLine(deliveryZone) : '';
   const [shippingAddress, setShippingAddress] = useState({
     fullName: authUser?.name ?? '',
     email: authUser?.email ?? '',
     phone: '',
-    address: '',
+    address: currentDeliveryAddress,
     city: deliveryZone?.city ?? '',
     postalCode: deliveryZone?.pincode ?? '',
   });
   const [isLoadingAddresses, setIsLoadingAddresses] = useState(Boolean(authUser));
   const [savedAddresses, setSavedAddresses] = useState([]);
-  const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [selectedAddressId, setSelectedAddressId] = useState(deliveryZone?.addressId || '');
   const [addressLabel, setAddressLabel] = useState('Home');
   const [defaultAddress, setDefaultAddress] = useState(false);
   const [isSavingAddress, setIsSavingAddress] = useState(false);
@@ -80,16 +83,26 @@ export default function CheckoutPage({
     return () => controller.abort();
   }, [authUser]);
 
+  const deliveryAddresses = [
+    ...localDeliveryAddresses.map((address) => ({ ...address, address_line: addressLine(address) })),
+    ...savedAddresses,
+  ];
+  const showUseDeliveryLocation = Boolean(deliveryZone && (
+    shippingAddress.postalCode !== deliveryZone.pincode ||
+    shippingAddress.city !== deliveryZone.city ||
+    (currentDeliveryAddress && shippingAddress.address !== currentDeliveryAddress)
+  ));
+
   function pickAddress(id) {
     setSelectedAddressId(id);
     setAddressError('');
     setAddressNotice('');
-    const address = savedAddresses.find((item) => String(item.id) === id);
+    const address = deliveryAddresses.find((item) => String(item.id) === id);
     setShippingAddress((current) => ({
       ...current,
       fullName: address?.full_name ?? authUser?.name ?? '',
       phone: address?.phone ?? '',
-      address: address?.address_line ?? '',
+      address: address?.address_line ?? currentDeliveryAddress,
       city: address?.city ?? deliveryZone?.city ?? '',
       postalCode: address?.pincode ?? deliveryZone?.pincode ?? '',
     }));
@@ -674,12 +687,17 @@ export default function CheckoutPage({
 
           <section className="rounded-xl border border-warm bg-white p-5 sm:p-6">
             <h2 className="font-serif text-lg font-bold text-ink">Shipping address</h2>
-            {authUser && savedAddresses.length > 0 && (
+            {showUseDeliveryLocation && (
+              <button type="button" disabled={isSavingAddress} onClick={() => pickAddress(deliveryZone.addressId || '')} className="mt-3 text-sm font-semibold text-forest underline underline-offset-2">
+                Use current delivery location
+              </button>
+            )}
+            {authUser && deliveryAddresses.length > 0 && (
               <label className="mt-4 block text-sm font-medium text-gray-700">
                 Saved addresses
                 <select value={selectedAddressId} disabled={isSavingAddress} onChange={(event) => pickAddress(event.target.value)} className={`${inputClassName} mt-1.5`}>
                   <option value="">Enter a new address</option>
-                  {savedAddresses.map((address) => (
+                  {deliveryAddresses.map((address) => (
                     <option key={address.id} value={address.id}>
                       {address.label}{address.is_default ? ' (default)' : ''} · {address.address_line}, {address.city} {address.pincode}
                     </option>

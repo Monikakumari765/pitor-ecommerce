@@ -153,6 +153,8 @@ The health check is `GET /health`. It returns a JSON status and checks the Postg
 | `GET` | `/wishlist` | List saved products | Requires a bearer token | `200` product array |
 | `POST` | `/wishlist/{productId}/toggle` | Save or remove a product | Requires a bearer token | `200` product ID and wishlist state |
 | `GET` | `/delivery-zones/{pincode}` | Verify a pincode with the Postal PIN Code API | Six-digit Indian pincode | `200` district, state and delivery estimate, `400` invalid format, `404` postal lookup returned `Error`, or `502` verification could not complete |
+| `GET` | `/delivery-locations/search` | Suggest delivery locations | `q` contains a pincode, area, or city | `200` suggested locations |
+| `POST` | `/delivery-locations/reverse` | Resolve a device location to an Indian pincode | `{"latitude":22.719,"longitude":75.857}` | `200` area, city, state, and pincode |
 | `POST` | `/reservations` | Hold stock for the authenticated account for ten minutes | Bearer token and `{"items":[{"product_id":1,"quantity":1}]}` | `201` reservation ID(s) and expiration |
 | `POST` | `/coupons/validate` | Check coupon eligibility and calculate a discount | `{"code":"PITOR10","subtotal":600}` | `200` coupon quote |
 | `POST` | `/inventory/{productId}/restock` | Add available stock | Requires an `ADMIN` bearer token; `{"quantity": 10}` | `200` updated inventory |
@@ -198,6 +200,8 @@ Order status updates accept `PENDING` → `PAID` → `PACKED` → `SHIPPED` → 
 Bundle orders can include `bundle_product_ids`, an array containing three distinct cart product IDs per bundle. The server validates quantities and applies 15% off each bundle using catalog prices. Coupons apply to the subtotal after bundle savings.
 
 The pincode checker verifies pincodes using the [Postal PIN Code API](https://www.postalpincode.in/Api-Details) and shows a 3–5 business day standard delivery estimate. The `delivery_zones` table supplies optional express estimates for the cart, which tracks a ₹499 subtotal for free express delivery where available. The delivery checker displays COD availability in its success message. Checkout currently processes online payments through Razorpay.
+
+**Change Location** stores its address book and selection in the current browser, scoped to the Firebase UID or Pitor account when signed in. Detection requires browser location permission and a secure context (HTTPS or local development). It uses [OpenStreetMap Nominatim](https://operations.osmfoundation.org/policies/nominatim/) only after the shopper clicks Detect. The optional backend `NOMINATIM_REVERSE_URL` points to a compatible reverse-geocoding service.
 
 The legacy simulator accepts `payment.succeeded` and `payment.failed` for orders without a Razorpay order ID. The legacy webhook validates `X-Pitor-Signature` against the exact request body with `WEBHOOK_SECRET`. Razorpay Checkout uses the Razorpay verification endpoint.
 

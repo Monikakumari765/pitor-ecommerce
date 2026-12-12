@@ -192,3 +192,17 @@ export async function exchangeFirebaseToken(idToken, signal) {
   const { data } = await api.post('/auth/firebase', { idToken }, { signal });
   return data;
 }
+
+export async function searchDeliveryLocations(query, signal) {
+  const { data } = await api.get('/delivery-locations/search', { params: { q: query }, signal, timeout: 8_000 });
+  if (!Array.isArray(data)) throw new Error('Invalid location search response');
+  return data;
+}
+
+export async function reverseDeliveryLocation(latitude, longitude, signal) {
+  const { data } = await api.post('/delivery-locations/reverse', {
+    latitude: Number(latitude.toFixed(3)),
+    longitude: Number(longitude.toFixed(3)),
+  }, { signal, timeout: 8_000 });
+  return data;
+}

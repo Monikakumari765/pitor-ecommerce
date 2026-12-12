@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
-import { Heart, ChevronDown, ShoppingBag, User, LayoutDashboard, LogOut, Package, MapPin, Zap } from 'lucide-react';
+import { Heart, ChevronDown, ShoppingBag, User, LayoutDashboard, LogOut, Package, MapPin } from 'lucide-react';
 
 export default function Navbar({
   cartCount = 0,
@@ -39,18 +39,23 @@ export default function Navbar({
   return (
     <header className="store-header sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 store-header-inner">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-          <Link to="/" className="store-brand">
-            <span className="store-brand-mark">P</span>
-            <span className="text-ink">pitor.</span>
-          </Link>
-          <button type="button" onClick={onChooseLocation} aria-haspopup="dialog" className="flex min-w-0 items-center gap-1.5 rounded-full border border-warm bg-cream px-2.5 py-1.5 text-left text-xs font-semibold text-forest hover:bg-blue-50">
-            {deliveryZone?.express_available ? <Zap aria-hidden="true" className="size-3 shrink-0 text-gold" /> : <MapPin aria-hidden="true" className="size-3 shrink-0" />}
-            <span>{deliveryZone
-              ? `${deliveryZone.district}, ${deliveryZone.state} · ${deliveryZone.pincode}`
-              : 'Check delivery'}</span>
-          </button>
-        </div>
+        <Link to="/" className="store-brand">
+          <span className="store-brand-mark">P</span>
+          <span className="text-ink">pitor.</span>
+        </Link>
+        <button type="button" onClick={onChooseLocation} aria-haspopup="dialog" className="store-location-trigger flex w-full min-w-0 items-center gap-2 justify-self-start rounded-xl border border-warm bg-cream px-3 py-2 text-left text-forest hover:bg-white sm:max-w-xs">
+          <MapPin aria-hidden="true" className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-bold leading-tight">
+              {deliveryZone ? `Delivery in ${deliveryZone.delivery_label}` : 'Delivery location'}
+            </span>
+            <span className="mt-0.5 block truncate text-xs text-stone-700">
+              {deliveryZone ? `${deliveryZone.label ? `${deliveryZone.label} - ` : ''}${[deliveryZone.pincode, deliveryZone.city, deliveryZone.street || deliveryZone.area].filter(Boolean).join(', ')}`
+                : 'Select delivery location'}
+            </span>
+          </span>
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+        </button>
 
         {/* Action Links */}
         <div className="store-actions">

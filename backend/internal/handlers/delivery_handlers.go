@@ -3,10 +3,8 @@ package handlers
 import (
 	"context"
 	"crypto/tls"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -23,12 +21,12 @@ var indianPincode = regexp.MustCompile(`^[1-9][0-9]{5}$`)
 var addressPhone = regexp.MustCompile(`^\+?[0-9][0-9 ()-]{6,19}$`)
 var errPincodeNotFound = errors.New("postal PIN code not found")
 
-const postalPincodeURL = "https://api.postalpincode.in/pincode/"
 const pincodeVerificationError = "Unable to verify pincode right now. Please try again."
 
 type DeliveryHandlers struct {
 	pool         *pgxpool.Pool
 	postalClient *http.Client
+	geocoder     *locationGeocoder
 }
 
 func NewDeliveryHandlers(pool *pgxpool.Pool) *DeliveryHandlers {
@@ -37,12 +35,14 @@ func NewDeliveryHandlers(pool *pgxpool.Pool) *DeliveryHandlers {
 	transport.ForceAttemptHTTP2 = false
 	transport.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
 	transport.TLSClientConfig = &tls.Config{NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS12}
-	return &DeliveryHandlers{pool: pool, postalClient: &http.Client{Transport: transport, Timeout: 5 * time.Second}}
+	return &DeliveryHandlers{pool: pool, postalClient: &http.Client{Transport: transport, Timeout: 5 * time.Second}, geocoder: newLocationGeocoder()}
 }
 
 func (h *DeliveryHandlers) RegisterRoutes(router gin.IRouter) {
 	api := router.Group("/api")
 	api.GET("/delivery-zones/:pincode", h.getZone)
+	api.GET("/delivery-locations/search", h.searchLocations)
+	api.POST("/delivery-locations/reverse", h.reverseLocation)
 	api.GET("/addresses", middleware.AuthRequired(), h.listAddresses)
 	api.POST("/addresses", middleware.AuthRequired(), h.createAddress)
 }
@@ -84,48 +84,6 @@ func (h *DeliveryHandlers) getZone(c *gin.Context) {
 		_ = c.Error(fmt.Errorf("load optional express estimate: %w", err))
 	}
 	c.JSON(http.StatusOK, result)
-}
-
-func (h *DeliveryHandlers) lookupPincode(ctx context.Context, pincode string) (string, string, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, postalPincodeURL+pincode, nil)
-	if err != nil {
-		return "", "", err
-	}
-	request.Header.Set("Accept", "application/json")
-	request.Header.Set("User-Agent", "Pitor Delivery")
-	response, err := h.postalClient.Do(request)
-	if err != nil {
-		return "", "", err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("postal PIN code lookup returned HTTP %d", response.StatusCode)
-	}
-
-	var results []struct {
-		Status     string
-		PostOffice []struct {
-			District string
-			State    string
-		}
-	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&results); err != nil {
-		return "", "", err
-	}
-	if len(results) > 0 {
-		result := results[0]
-		if result.Status == "Error" {
-			return "", "", errPincodeNotFound
-		}
-		if result.Status == "Success" && len(result.PostOffice) > 0 {
-			district := strings.TrimSpace(result.PostOffice[0].District)
-			state := strings.TrimSpace(result.PostOffice[0].State)
-			if district != "" && state != "" {
-				return district, state, nil
-			}
-		}
-	}
-	return "", "", errors.New("postal PIN code lookup returned incomplete information")
 }
 
 type savedAddress struct {

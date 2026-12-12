@@ -4,6 +4,8 @@ import { useAuthSession } from './auth/useAuthSession';
 import Toast from './components/Toast';
 import RequireSignIn from './components/RequireSignIn';
 import { useCart } from './hooks/useCart';
+import { useSavedDeliveryAddresses } from './hooks/useSavedDeliveryAddresses';
+import { deliveryStorageScope } from './utils/deliveryLocation';
 import { useDeliveryZone } from './hooks/useDeliveryZone';
 import { useToast } from './hooks/useToast';
 import Navbar from './components/Navbar';
@@ -22,7 +24,9 @@ const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 function App() {
   const { user: authUser, ready: authReady, signInWithGoogle, signInWithPitor, logout } = useAuthSession();
   const [toast, notify] = useToast();
-  const [delivery, selectDeliveryZone] = useDeliveryZone();
+  const deliveryAccount = deliveryStorageScope(authUser, authReady);
+  const [delivery, selectDeliveryZone] = useDeliveryZone(deliveryAccount);
+  const addressBook = useSavedDeliveryAddresses(deliveryAccount);
   const deliveryZone = delivery.zone;
   const [shopDialog, setShopDialog] = useState(null);
   const [products, setProducts] = useState([]);
@@ -126,7 +130,9 @@ function App() {
       />
       {isChoosingLocation && (
         <DeliveryLocationModal
+          key={deliveryAccount}
           delivery={delivery}
+          addressBook={addressBook}
           onSelect={selectDeliveryZone}
           onClose={closeLocation}
         />
@@ -219,6 +225,7 @@ function App() {
                 key={authUser?.id}
                 authUser={authUser}
                 deliveryZone={deliveryZone}
+                localDeliveryAddresses={addressBook.addresses}
                 cart={cart}
                 bundles={bundles}
                 clearCart={clearCart}
