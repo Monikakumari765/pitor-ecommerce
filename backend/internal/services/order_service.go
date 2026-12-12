@@ -19,6 +19,7 @@ var (
 	ErrProductNotFound     = errors.New("product not found")
 	ErrOrderNotFound       = errors.New("order not found")
 	ErrInvalidTransition   = errors.New("invalid order status transition")
+	ErrInvalidBundle       = errors.New("each bundle needs three different products with sufficient cart quantities")
 	ErrInvalidOrder        = errors.New("invalid order")
 	ErrOrderNotCancellable = errors.New("order cannot be cancelled")
 )
@@ -29,14 +30,15 @@ type OrderService struct {
 }
 
 type CreateOrderInput struct {
-	IdempotencyKey  string
-	ReservationID   string
-	ReservationIDs  []string
-	CouponCode      string
-	CustomerName    string
-	CustomerEmail   string
-	ShippingAddress string
-	Items           []CreateOrderItemInput
+	IdempotencyKey   string
+	ReservationID    string
+	ReservationIDs   []string
+	CouponCode       string
+	CustomerName     string
+	CustomerEmail    string
+	ShippingAddress  string
+	Items            []CreateOrderItemInput
+	BundleProductIDs [][]int
 }
 
 type CreateOrderItemInput struct {
@@ -134,8 +136,10 @@ func (service *OrderService) CreateOrder(
 		}
 		quantities[item.ProductID] += item.Quantity
 	}
-	productIDs := make([]int, 0, len(quantities))
-	productIDs = sortedProductIDs(quantities)
+	if err := validateBundleProducts(input.BundleProductIDs, quantities); err != nil {
+		return Order{}, false, err
+	}
+	productIDs := sortedProductIDs(quantities)
 
 	reservationIDs := append([]string(nil), input.ReservationIDs...)
 	if input.ReservationID != "" {
@@ -210,6 +214,7 @@ func (service *OrderService) CreateOrder(
 	lockedProducts := make([]lockedProduct, 0, len(productIDs))
 	stockAfterOrder := make(map[int]int, len(productIDs))
 	var subtotalPaise int64
+	prices := make(map[int]int64, len(productIDs))
 	for _, productID := range productIDs {
 		var availableStock, reservedStock int
 		err := tx.QueryRow(
@@ -291,9 +296,10 @@ func (service *OrderService) CreateOrder(
 			return Order{}, false, ErrInvalidOrder
 		}
 		subtotalPaise += pricePaise * int64(quantity)
+		prices[productID] = pricePaise
 	}
 
-	var discountPaise int64
+	discountPaise := bundleDiscountPaise(input.BundleProductIDs, prices)
 	orderStatus := "PENDING"
 	couponCode := normalizeCouponCode(input.CouponCode)
 	if couponCode != "" {
@@ -301,10 +307,11 @@ func (service *OrderService) CreateOrder(
 		if err != nil {
 			return Order{}, false, err
 		}
-		discountPaise, err = coupon.discount(subtotalPaise)
+		couponDiscount, err := coupon.discount(subtotalPaise - discountPaise)
 		if err != nil {
 			return Order{}, false, err
 		}
+		discountPaise += couponDiscount
 		if _, err := tx.Exec(ctx, `UPDATE coupons SET used_count = used_count + 1 WHERE id = $1`, coupon.ID); err != nil {
 			return Order{}, false, fmt.Errorf("record promo code redemption: %w", err)
 		}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowDownRight, Heart, ShoppingBag, Grid2X2, Headphones, Shirt, Lamp, Sparkles, Dumbbell, BookOpen, Search, X } from 'lucide-react';
+import MatchQuizModal from '../../components/MatchQuizModal';
 import ImageLightboxModal from '../../components/ImageLightboxModal';
 import QuantityStepper from '../../components/QuantityStepper';
 import ProductImage from '../../components/ProductImage';
@@ -86,6 +87,7 @@ export default function HomePage({
   const [searchFilter, setSearchFilter] = useState('');
   const [lightboxProduct, setLightboxProduct] = useState(null);
   const [detailsProduct, setDetailsProduct] = useState(null);
+  const [quizOpen, setQuizOpen] = useState(false);
   const { ids: wishlistIds, synced: wishlistSynced, error: wishlistError, pending: pendingWishlistProduct, toggle: changeWishlist, reload: reloadWishlist } = useWishlist(authUser, notify);
   const categoryFilter = selectedCategory === 'All Categories' ? '' : selectedCategory;
   const query = searchFilter.toLowerCase();
@@ -139,6 +141,15 @@ export default function HomePage({
             alt=""
           />
         </div>
+      </section>
+
+      <section aria-label="Personal shopping tools" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warm bg-cream p-3 sm:p-4">
+        <Link to="/bundles" className="rounded-lg bg-forest px-4 py-2.5 text-sm font-semibold text-white hover:bg-forest-hover">
+          Build Your Own Bundle <span className="ml-1 text-xs text-cream">· Save 15%</span>
+        </Link>
+        <button type="button" onClick={() => setQuizOpen(true)} disabled={isLoading || products.length === 0} className="rounded-lg border border-forest px-4 py-2.5 text-left text-sm font-semibold text-forest hover:bg-white disabled:opacity-50">
+          Not sure what to pick? Take a 15-second quiz
+        </button>
       </section>
 
       <form
@@ -363,7 +374,18 @@ export default function HomePage({
           onSelectProduct={viewProduct}
           cart={cart}
           onAddToCart={addToCart}
+          onOpenQuiz={() => setQuizOpen(true)}
           onReviewSaved={refreshProducts}
+        />
+      )}
+      {quizOpen && (
+        <MatchQuizModal
+          products={products}
+          onClose={() => setQuizOpen(false)}
+          onViewMatch={(product) => {
+            setQuizOpen(false);
+            viewProduct(product);
+          }}
         />
       )}
     </main>

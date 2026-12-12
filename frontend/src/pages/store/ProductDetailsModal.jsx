@@ -4,6 +4,7 @@ import { BadgeCheck, X } from 'lucide-react';
 import ImageLightboxModal from '../../components/ImageLightboxModal';
 import PincodeCheck from '../../components/PincodeCheck';
 import Toast from '../../components/Toast';
+import ProductValueCard from '../../components/ProductValueCard';
 import ProductImageButton from '../../components/ProductImageButton';
 import { fetchProductReviews, saveProductReview } from '../../services/api';
 import { formatRupees } from '../../utils/currency';
@@ -20,6 +21,7 @@ export default function ProductDetailsModal({
   onReviewSaved,
   cart,
   onAddToCart,
+  onOpenQuiz,
   delivery,
   onSelectDeliveryZone,
   toast,
@@ -68,6 +70,7 @@ export default function ProductDetailsModal({
         bundleProducts={bundleProducts}
         cart={cart}
         onAddToCart={onAddToCart}
+        onOpenQuiz={onOpenQuiz}
         authUser={authUser}
         isSaving={isSaving}
         setIsSaving={setIsSaving}
@@ -95,6 +98,7 @@ function ProductDetails({
   onReviewSaved,
   cart,
   onAddToCart,
+  onOpenQuiz,
 }) {
   const [lightboxProduct, setLightboxProduct] = useState(null);
   const [excludedBundleIds, setExcludedBundleIds] = useState([]);
@@ -192,6 +196,18 @@ function ProductDetails({
           <X aria-hidden="true" className="h-5 w-5" />
         </button>
       </header>
+
+      <div className="space-y-3 px-5 py-4 sm:px-7">
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={onOpenQuiz} className="rounded-lg border border-forest px-3 py-2 text-left text-sm font-semibold text-forest hover:bg-cream">
+            Not sure what to pick? Take a 15-second quiz
+          </button>
+          <Link to={`/bundles?product=${product.id}`} onClick={onClose} className="rounded-lg bg-forest px-3 py-2 text-sm font-semibold text-white hover:bg-forest-hover">
+            Build a bundle with this product
+          </Link>
+        </div>
+        <ProductValueCard product={product} />
+      </div>
 
       <section aria-labelledby="product-delivery-title" className="border-b border-warm bg-cream px-5 py-4 sm:px-7">
         <h3 id="product-delivery-title" className="mb-3 font-serif text-lg font-bold">Check delivery</h3>

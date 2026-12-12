@@ -46,9 +46,9 @@ export default function Navbar({
           </Link>
           <button type="button" onClick={onChooseLocation} aria-haspopup="dialog" className="flex min-w-0 items-center gap-1.5 rounded-full border border-warm bg-cream px-2.5 py-1.5 text-left text-xs font-semibold text-forest hover:bg-blue-50">
             {deliveryZone?.express_available ? <Zap aria-hidden="true" className="size-3 shrink-0 text-gold" /> : <MapPin aria-hidden="true" className="size-3 shrink-0" />}
-            <span>{deliveryZone?.express_available
-              ? `${deliveryZone.eta_minutes} mins · ${deliveryZone.city} ${deliveryZone.pincode}`
-              : deliveryZone ? `Standard · ${deliveryZone.pincode}` : 'Check delivery'}</span>
+            <span>{deliveryZone
+              ? `${deliveryZone.district}, ${deliveryZone.state} · ${deliveryZone.pincode}`
+              : 'Check delivery'}</span>
           </button>
         </div>
 

@@ -13,6 +13,7 @@ import {
   validateCoupon,
   verifyRazorpayPayment,
 } from '../../services/api';
+import { cartTotals } from '../../utils/bundle';
 import { formatRupees } from '../../utils/currency';
 
 const inputClassName =
@@ -43,6 +44,7 @@ function loadRazorpayCheckout() {
 
 export default function CheckoutPage({
   cart = [],
+  bundles,
   authUser,
   deliveryZone,
   clearCart,
@@ -152,12 +154,9 @@ export default function CheckoutPage({
   const liveCheckoutRef = useRef(null);
   const initialReservationAttemptedRef = useRef(false);
 
-  const subtotal = cart.reduce(
-    (sum, item) => sum + Math.round(item.price * 100) * item.quantity,
-    0,
-  ) / 100;
-  const appliedCoupon = couponQuote?.subtotal === subtotal ? couponQuote : null;
-  const total = appliedCoupon?.final_total ?? subtotal;
+  const { subtotal, bundleSavings, total: discountedSubtotal } = cartTotals(cart, bundles);
+  const appliedCoupon = couponQuote?.subtotal === discountedSubtotal ? couponQuote : null;
+  const total = appliedCoupon?.final_total ?? discountedSubtotal;
   const promoNeedsApplying = Boolean(promoCode.trim() && !appliedCoupon);
 
   const applyPromo = async () => {
@@ -165,9 +164,9 @@ export default function CheckoutPage({
     setIsApplyingPromo(true);
     setPromoError('');
     try {
-      const quote = await validateCoupon(promoCode.trim(), subtotal);
+      const quote = await validateCoupon(promoCode.trim(), discountedSubtotal);
       setPromoCode(quote.code);
-      setCouponQuote({ ...quote, subtotal });
+      setCouponQuote({ ...quote, subtotal: discountedSubtotal });
     } catch (error) {
       setCouponQuote(null);
       setPromoError(error.response?.data?.error || 'Could not validate the promo code.');
@@ -369,6 +368,7 @@ export default function CheckoutPage({
       const order = await createOrder(
         {
           coupon_code: appliedCoupon?.code,
+          bundle_product_ids: bundles?.length ? bundles : undefined,
           customer_name: shippingAddress.fullName,
           customer_email: shippingAddress.email,
           shipping_address: {
@@ -484,9 +484,9 @@ export default function CheckoutPage({
                 {paymentOrder.status}
               </span>
             </div>
-            {paymentOrder.coupon_code && (
+            {paymentOrder.discount_amount > 0 && (
               <div className="mt-4 flex items-center justify-between gap-4 text-sm text-green-700">
-                <span>Promo code ({paymentOrder.coupon_code})</span>
+                <span>Savings{paymentOrder.coupon_code && ` · ${paymentOrder.coupon_code} applied`}</span>
                 <span>−{formatRupees(paymentOrder.discount_amount)}</span>
               </div>
             )}
@@ -814,6 +814,11 @@ export default function CheckoutPage({
             <div className="flex justify-between text-gray-600">
               <span>Subtotal</span><span>{formatRupees(subtotal)}</span>
             </div>
+            {bundleSavings > 0 && (
+              <div className="flex justify-between gap-3 font-semibold text-forest">
+                <span>Bundle savings</span><span>−{formatRupees(bundleSavings)}</span>
+              </div>
+            )}
             {appliedCoupon && (
               <div className="flex justify-between gap-3 font-medium text-green-700">
                 <span>Discount <span className="rounded-full border border-gold bg-cream px-2 py-0.5 text-xs font-semibold text-[#79531D]">{appliedCoupon.code}</span></span>

@@ -2,10 +2,11 @@ import { Link } from 'react-router-dom';
 import { Minus, Plus, Trash2, ShoppingBag, ArrowLeft } from 'lucide-react';
 import DeliveryProgress from '../../components/DeliveryProgress';
 import ProductImage from '../../components/ProductImage';
+import { cartTotals } from '../../utils/bundle';
 import { formatRupees } from '../../utils/currency';
 
-export default function CartPage({ cart = [], updateQuantity, removeFromCart, deliveryZone, onChooseLocation }) {
-  const subtotal = cart.reduce((sum, item) => sum + Math.round(item.price * 100) * item.quantity, 0) / 100;
+export default function CartPage({ cart = [], bundles, updateQuantity, removeFromCart, deliveryZone, onChooseLocation }) {
+  const { subtotal, bundleSavings, total } = cartTotals(cart, bundles);
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -78,9 +79,14 @@ export default function CartPage({ cart = [], updateQuantity, removeFromCart, de
                 <span>Subtotal</span>
                 <span>{formatRupees(subtotal)}</span>
               </div>
+              {bundleSavings > 0 && (
+                <div className="flex justify-between gap-3 font-semibold text-forest">
+                  <span>Bundle savings</span><span>−{formatRupees(bundleSavings)}</span>
+                </div>
+              )}
               <div className="border-t border-gray-200 pt-3 flex justify-between font-bold text-gray-900 text-base">
                 <span>Total</span>
-                <span>{formatRupees(subtotal)}</span>
+                <span>{formatRupees(total)}</span>
               </div>
             </div>
             <Link

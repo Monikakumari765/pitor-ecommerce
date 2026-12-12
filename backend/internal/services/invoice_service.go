@@ -193,7 +193,7 @@ func writeInvoiceSummary(pdf *fpdf.Fpdf, subtotal, discount, total int64) {
 	pdf.SetFont("DejaVu", "", 10)
 	writeRow("Subtotal", invoiceAmount(subtotal), false)
 	if discount > 0 {
-		writeRow("Promo Discount", "-"+invoiceAmount(discount), false)
+		writeRow("Discount", "-"+invoiceAmount(discount), false)
 	}
 	// Extract the included GST from the discounted, tax-inclusive total and round to the nearest paise.
 	tax := (total*18 + 59) / 118

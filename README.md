@@ -152,7 +152,7 @@ The health check is `GET /health`. It returns a JSON status and checks the Postg
 | `POST` | `/products/{id}/reviews` | Write or update a verified-buyer review | Requires a bearer token and a qualifying purchase; `{"rating":5,"comment":"Works well"}` | `200` saved review |
 | `GET` | `/wishlist` | List saved products | Requires a bearer token | `200` product array |
 | `POST` | `/wishlist/{productId}/toggle` | Save or remove a product | Requires a bearer token | `200` product ID and wishlist state |
-| `GET` | `/delivery-zones/{pincode}` | Check delivery availability | Six-digit Indian pincode | `200` city, ETA and COD status, `400` invalid format, or `404` outside the service area |
+| `GET` | `/delivery-zones/{pincode}` | Verify a pincode with the Postal PIN Code API | Six-digit Indian pincode | `200` district, state and delivery estimate, `400` invalid format, `404` postal lookup returned `Error`, or `502` verification could not complete |
 | `POST` | `/reservations` | Hold stock for the authenticated account for ten minutes | Bearer token and `{"items":[{"product_id":1,"quantity":1}]}` | `201` reservation ID(s) and expiration |
 | `POST` | `/coupons/validate` | Check coupon eligibility and calculate a discount | `{"code":"PITOR10","subtotal":600}` | `200` coupon quote |
 | `POST` | `/inventory/{productId}/restock` | Add available stock | Requires an `ADMIN` bearer token; `{"quantity": 10}` | `200` updated inventory |
@@ -195,7 +195,9 @@ Idempotency-Key: checkout-unique-client-token
 
 Order status updates accept `PENDING` → `PAID` → `PACKED` → `SHIPPED` → `DELIVERED`, or `CANCELLED` from any state before delivery. Invalid transitions return `409`. A checkout without enough stock also returns `409`; invalid request data returns `400`, and missing products or orders return `404`.
 
-The pincode checker treats `delivery_zones` as the storefront's service area. Migration 006 seeds `800001`, `110001`, `560001`, and `400001`. Add the pincodes your business serves with their city and express availability. Standard zones show a 2–3 day estimate. Checkout uses online payment. The cart tracks a ₹499 merchandise subtotal for free express delivery in eligible zones.
+Bundle orders can include `bundle_product_ids`, an array containing three distinct cart product IDs per bundle. The server validates quantities and applies 15% off each bundle using catalog prices. Coupons apply to the subtotal after bundle savings.
+
+The pincode checker verifies pincodes using the [Postal PIN Code API](https://www.postalpincode.in/Api-Details) and shows a 3–5 business day standard delivery estimate. The `delivery_zones` table supplies optional express estimates for the cart, which tracks a ₹499 subtotal for free express delivery where available. The delivery checker displays COD availability in its success message. Checkout currently processes online payments through Razorpay.
 
 The legacy simulator accepts `payment.succeeded` and `payment.failed` for orders without a Razorpay order ID. The legacy webhook validates `X-Pitor-Signature` against the exact request body with `WEBHOOK_SECRET`. Razorpay Checkout uses the Razorpay verification endpoint.
 

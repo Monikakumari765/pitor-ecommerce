@@ -57,13 +57,14 @@ type RestockRequest struct {
 }
 
 type CreateOrderRequest struct {
-	CustomerName    string          `json:"customer_name"`
-	CustomerEmail   string          `json:"customer_email"`
-	ShippingAddress json.RawMessage `json:"shipping_address"`
-	ReservationID   string          `json:"reservation_id"`
-	ReservationIDs  []string        `json:"reservation_ids"`
-	CouponCode      string          `json:"coupon_code"`
-	Items           []struct {
+	CustomerName     string          `json:"customer_name"`
+	CustomerEmail    string          `json:"customer_email"`
+	ShippingAddress  json.RawMessage `json:"shipping_address"`
+	ReservationID    string          `json:"reservation_id"`
+	ReservationIDs   []string        `json:"reservation_ids"`
+	CouponCode       string          `json:"coupon_code"`
+	BundleProductIDs [][]int         `json:"bundle_product_ids"`
+	Items            []struct {
 		ProductID int `json:"product_id"`
 		Quantity  int `json:"quantity"`
 	} `json:"items"`
@@ -646,20 +647,23 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 		}
 	}
 	order, created, err := handlers.orderService.CreateOrder(c.Request.Context(), services.CreateOrderInput{
-		IdempotencyKey:  idempotencyKey,
-		ReservationID:   request.ReservationID,
-		ReservationIDs:  request.ReservationIDs,
-		CouponCode:      request.CouponCode,
-		CustomerName:    strings.TrimSpace(request.CustomerName),
-		CustomerEmail:   accountEmail,
-		ShippingAddress: address,
-		Items:           items,
+		IdempotencyKey:   idempotencyKey,
+		ReservationID:    request.ReservationID,
+		ReservationIDs:   request.ReservationIDs,
+		CouponCode:       request.CouponCode,
+		BundleProductIDs: request.BundleProductIDs,
+		CustomerName:     strings.TrimSpace(request.CustomerName),
+		CustomerEmail:    accountEmail,
+		ShippingAddress:  address,
+		Items:            items,
 	})
 	if err != nil {
 		var couponErr services.CouponError
 		switch {
 		case errors.As(err, &couponErr):
 			c.JSON(409, gin.H{"code": "COUPON_INVALID", "error": couponErr.Error()})
+		case errors.Is(err, services.ErrInvalidBundle):
+			c.JSON(400, gin.H{"code": "BUNDLE_INVALID", "error": err.Error()})
 		case errors.Is(err, services.ErrInvalidOrder):
 			c.JSON(400, gin.H{"error": "order must include valid items and customer details"})
 		case errors.Is(err, services.ErrOutOfStock):

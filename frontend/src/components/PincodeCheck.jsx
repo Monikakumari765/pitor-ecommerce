@@ -18,21 +18,19 @@ export default function PincodeCheck({ delivery, onSelect, onDone }) {
 
   async function checkPincode(event) {
     event.preventDefault();
-    const normalized = pincode.trim();
     requestRef.current?.abort();
     setProblem(null);
-    setDraft(normalized);
-    if (!indianPincode.test(normalized)) {
+    if (!indianPincode.test(pincode)) {
       setPendingPincode(null);
-      setProblem('Enter a six-digit Indian pincode that starts with 1–9.');
+      setProblem('Please enter a valid 6-digit Indian pincode.');
       return;
     }
 
     const controller = new AbortController();
     requestRef.current = controller;
-    setPendingPincode(normalized);
+    setPendingPincode(pincode);
     try {
-      const zone = await fetchDeliveryZone(normalized, controller.signal);
+      const zone = await fetchDeliveryZone(pincode, controller.signal);
       if (!controller.signal.aborted) {
         onSelect(zone);
         setDraft(null);
@@ -76,13 +74,7 @@ export default function PincodeCheck({ delivery, onSelect, onDone }) {
         )}
         {result && (
           <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
-            <p className="font-semibold">Delivery available to {result.city} {result.pincode}</p>
-            <p className="mt-1">
-              {result.express_available
-                ? `Same-day express delivery · about ${result.eta_minutes} minutes`
-                : `Estimated delivery in ${result.delivery_label}`}
-            </p>
-            <p className="mt-1">{result.cod_available ? 'Cash on delivery available.' : 'Cash on delivery unavailable. Pay online at checkout.'}</p>
+            <p><span className="font-semibold">Delivery available to {result.district}, {result.state}</span>{' '}in 3–5 business days (COD &amp; Online Payment available).</p>
           </div>
         )}
       </div>

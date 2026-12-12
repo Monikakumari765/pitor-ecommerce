@@ -167,6 +167,8 @@ export async function createAdminStreamTicket() {
 export async function fetchDeliveryZone(pincode, signal) {
   const { data } = await api.get(`/delivery-zones/${encodeURIComponent(pincode)}`, { signal, timeout: 10_000 });
   if (String(data?.pincode) !== pincode || typeof data.city !== 'string' || !data.city.trim() ||
+      typeof data.district !== 'string' || !data.district.trim() ||
+      typeof data.state !== 'string' || !data.state.trim() ||
       typeof data.delivery_label !== 'string' || typeof data.cod_available !== 'boolean' ||
       typeof data.express_available !== 'boolean' ||
       !Number.isInteger(data.minimum_delivery_days) || !Number.isInteger(data.maximum_delivery_days) ||

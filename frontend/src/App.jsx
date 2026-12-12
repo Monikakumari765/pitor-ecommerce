@@ -3,12 +3,14 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthSession } from './auth/useAuthSession';
 import Toast from './components/Toast';
 import RequireSignIn from './components/RequireSignIn';
+import { useCart } from './hooks/useCart';
 import { useDeliveryZone } from './hooks/useDeliveryZone';
 import { useToast } from './hooks/useToast';
 import Navbar from './components/Navbar';
 import DeliveryLocationModal from './components/DeliveryLocationModal';
 import QuickCartDrawer from './components/QuickCartDrawer';
 import HomePage from './pages/store/HomePage';
+import BundleBuilderPage from './pages/store/BundleBuilderPage';
 import CartPage from './pages/store/CartPage';
 import CheckoutPage from './pages/store/CheckoutPage';
 import LoginPage from './pages/store/LoginPage';
@@ -23,8 +25,8 @@ function App() {
   const [delivery, selectDeliveryZone] = useDeliveryZone();
   const deliveryZone = delivery.zone;
   const [shopDialog, setShopDialog] = useState(null);
-  const [cart, setCart] = useState([]);
   const [products, setProducts] = useState([]);
+  const { cart, bundles, addToCart, addBundle, clearCart, removeFromCart, updateQuantity } = useCart(products);
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [backendError, setBackendError] = useState('');
@@ -87,58 +89,20 @@ function App() {
     };
   }, [isAdmin, refreshAdminOrders]);
 
-  const addToCart = (product) => {
-    setCart((currentCart) => {
-      const currentProduct = products.find((item) => item.id === product.id);
-      const existing = currentCart.find((item) => item.id === product.id);
-      if (
-        !currentProduct ||
-        (existing?.quantity ?? 0) >= currentProduct.available_stock
-      ) {
-        return currentCart;
-      }
-      if (existing) {
-        return currentCart.map((item) =>
-          item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item,
-        );
-      }
-      return [...currentCart, { ...product, quantity: 1 }];
-    });
-  };
-
-  const clearCart = () => setCart([]);
-
-  const removeFromCart = (productId) => {
-    setCart((currentCart) => currentCart.filter((item) => item.id !== productId));
-  };
-
-  const updateQuantity = (productId, quantity) => {
-    if (quantity < 1) {
-      removeFromCart(productId);
-      return;
-    }
-    const product = products.find((item) => item.id === productId);
-    if (!product) return;
-    setCart((currentCart) =>
-      currentCart.map((item) =>
-        item.id === productId
-          ? { ...item, quantity: Math.min(quantity, Math.max(item.quantity, product.available_stock)) }
-          : item,
-      ),
-    );
-  };
-
   const isChoosingLocation = shopDialog === 'location' || shopDialog === 'cart-location';
   const closeLocation = () => setShopDialog(shopDialog === 'cart-location' ? 'cart' : null);
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
-  const previousCartCount = useRef(cartCount);
+  const previousCart = useRef({ count: cartCount, bundleCount: bundles.length });
   useEffect(() => {
-    const change = cartCount - previousCartCount.current;
-    previousCartCount.current = cartCount;
-    if (change > 0) notify(change === 1 ? 'Item added to your cart.' : `${change} items added to your cart.`);
-    if (change < 0) notify('Cart updated.');
-  }, [cartCount, notify]);
+    const { count, bundleCount } = previousCart.current;
+    previousCart.current = { count: cartCount, bundleCount: bundles.length };
+    const change = cartCount - count;
+    if (bundles.length > bundleCount) notify('Bundle added to your cart.');
+    else if (change > 0) notify(change === 1 ? 'Item added to your cart.' : `${change} items added to your cart.`);
+    else if (cartCount > 0 && bundles.length < bundleCount) notify('Bundle savings updated after removing an item.');
+    else if (change < 0) notify('Cart updated.');
+  }, [cartCount, bundles.length, notify]);
 
   async function handleLogout() {
     try {
@@ -170,6 +134,7 @@ function App() {
       {shopDialog === 'cart' && (
         <QuickCartDrawer
           cart={cart}
+          bundles={bundles}
           products={products}
           toast={toast}
           deliveryZone={deliveryZone}
@@ -218,10 +183,27 @@ function App() {
           }
         />
         <Route
+          path="/bundles"
+          element={
+            <BundleBuilderPage
+              products={products}
+              cart={cart}
+              isLoading={isLoading}
+              catalogError={backendError}
+              onAddBundle={(ids) => {
+                if (!addBundle(ids)) return false;
+                setShopDialog('cart');
+                return true;
+              }}
+            />
+          }
+        />
+        <Route
           path="/cart"
           element={
             <CartPage
               cart={cart}
+              bundles={bundles}
               deliveryZone={deliveryZone}
               onChooseLocation={() => setShopDialog('location')}
               updateQuantity={updateQuantity}
@@ -238,6 +220,7 @@ function App() {
                 authUser={authUser}
                 deliveryZone={deliveryZone}
                 cart={cart}
+                bundles={bundles}
                 clearCart={clearCart}
                 refreshData={refreshData}
               />

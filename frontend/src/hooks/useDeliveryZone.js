@@ -14,7 +14,18 @@ function loadPincode() {
 }
 
 export function deliveryError(error) {
-  return error.response?.data?.error || 'Could not check delivery. Try again.';
+  if (error.response?.status === 404 && error.response.data?.code === 'PINCODE_NOT_FOUND') {
+    return 'Delivery is unavailable for this pincode.';
+  }
+  return 'Unable to verify pincode right now. Please try again.';
+}
+
+function rememberZone(zone) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(zone));
+  } catch {
+    // The selected pincode is still available for the current session.
+  }
 }
 
 export function useDeliveryZone() {
@@ -32,7 +43,10 @@ export function useDeliveryZone() {
     const controller = new AbortController();
     restore.current = controller;
     fetchDeliveryZone(savedPincode, controller.signal).then((zone) => {
-      if (!controller.signal.aborted) setDelivery({ pincode: savedPincode, zone, checking: false, error: '' });
+      if (!controller.signal.aborted) {
+        setDelivery({ pincode: savedPincode, zone, checking: false, error: '' });
+        rememberZone(zone);
+      }
     }).catch((error) => {
       if (!controller.signal.aborted) {
         setDelivery({ pincode: savedPincode, zone: null, checking: false, error: deliveryError(error) });
@@ -44,11 +58,7 @@ export function useDeliveryZone() {
   function selectZone(zone) {
     restore.current?.abort();
     setDelivery({ pincode: zone.pincode, zone, checking: false, error: '' });
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(zone));
-    } catch {
-      // The selected pincode is still available for the current session.
-    }
+    rememberZone(zone);
   }
 
   return [delivery, selectZone];
