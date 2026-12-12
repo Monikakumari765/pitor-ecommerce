@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { indianPincode } from '../../utils/deliveryLocation';
+import { indianPincode } from '../../utils/deliveryService';
 
 const fieldClass = 'mt-1 block w-full rounded-lg border border-warm bg-white px-3 py-2.5 text-ink';
 

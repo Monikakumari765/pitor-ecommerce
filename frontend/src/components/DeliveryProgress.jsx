@@ -1,29 +1,19 @@
-import { formatRupees } from '../utils/currency';
-
-const freeExpressMinimum = 499;
+import { formatCompactRupees } from '../utils/currency';
+import { FREE_SHIPPING_THRESHOLD } from '../utils/deliveryService';
 
 export default function DeliveryProgress({ subtotal, zone, onChooseLocation }) {
-  const remaining = Math.max(0, Math.round((freeExpressMinimum - subtotal) * 100) / 100);
-  const expressEligible = zone?.express_available;
-  const progressText = remaining > 0
-    ? `Add ${formatRupees(remaining)} more for free express delivery`
-    : 'Your cart qualifies for free express delivery';
+  const unlocked = subtotal >= FREE_SHIPPING_THRESHOLD;
+  const remaining = FREE_SHIPPING_THRESHOLD - subtotal;
 
   return (
     <div className="rounded-xl border border-warm bg-cream p-4">
-      {zone && !expressEligible ? (
-        <p className="text-sm font-semibold text-forest">Standard delivery to {zone.city} in {zone.delivery_label}</p>
-      ) : (
-        <>
-          <p className="text-sm font-semibold text-forest">
-            {expressEligible || remaining > 0 ? progressText : 'Free express delivery minimum reached'}
-          </p>
-          <progress aria-label="Progress toward free express delivery" value={Math.min(subtotal, freeExpressMinimum)} max={freeExpressMinimum} className="mt-2 h-2 w-full accent-forest" />
-        </>
-      )}
-      <button type="button" onClick={onChooseLocation} className="mt-1 block text-left text-xs font-semibold text-stone-600 underline">
-        {expressEligible ? `About ${zone.eta_minutes} mins to ${zone.city} ${zone.pincode} · Change pincode`
-          : zone ? 'Change pincode' : 'Check whether express delivery is available for your pincode'}
+      <p aria-live="polite" className="text-sm font-semibold text-forest">
+        {unlocked ? "You've unlocked FREE Delivery!" : `Add ${formatCompactRupees(remaining)} more to unlock FREE Delivery!`}
+      </p>
+      <progress aria-label="Progress toward free delivery" value={Math.min(subtotal, FREE_SHIPPING_THRESHOLD)} max={FREE_SHIPPING_THRESHOLD} className="mt-2 h-2 w-full accent-forest" />
+      {zone?.eta && <p className="mt-2 text-sm text-forest">{zone.eta}{zone.codAvailable && ' (COD Available)'}</p>}
+      <button type="button" onClick={onChooseLocation} className="mt-2 block text-left text-xs font-semibold text-stone-600 underline">
+        {zone ? `${zone.district}, ${zone.state} ${zone.pincode} · Change pincode` : 'Check delivery for your pincode'}
       </button>
     </div>
   );

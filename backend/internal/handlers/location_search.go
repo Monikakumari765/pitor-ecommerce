@@ -58,6 +58,7 @@ func (h *DeliveryHandlers) postalOffices(ctx context.Context, path string) ([]po
 	}
 	var results []struct {
 		Status     string
+		Message    string
 		PostOffice []postalOffice
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&results); err != nil {
@@ -65,7 +66,7 @@ func (h *DeliveryHandlers) postalOffices(ctx context.Context, path string) ([]po
 	}
 	if len(results) > 0 {
 		result := results[0]
-		if result.Status == "Error" {
+		if result.Status == "Error" && len(result.PostOffice) == 0 && strings.EqualFold(strings.TrimSpace(result.Message), "No records found") {
 			return nil, errPincodeNotFound
 		}
 		if result.Status == "Success" && len(result.PostOffice) > 0 {
@@ -80,19 +81,22 @@ func (h *DeliveryHandlers) lookupPincode(ctx context.Context, pincode string) (s
 	if err != nil {
 		return "", "", err
 	}
-	district := strings.TrimSpace(offices[0].District)
-	state := strings.TrimSpace(offices[0].State)
-	if district == "" || state == "" {
-		return "", "", errors.New("postal lookup returned incomplete information")
+	for _, office := range offices {
+		district := strings.TrimSpace(office.District)
+		state := strings.TrimSpace(office.State)
+		if district != "" && state != "" {
+			return district, state, nil
+		}
 	}
-	return district, state, nil
+	return "", "", errors.New("postal lookup returned incomplete information")
 }
 
 func (h *DeliveryHandlers) searchLocations(c *gin.Context) {
 	query := strings.TrimSpace(c.Query("q"))
+	isPincode := indianPincode.MatchString(query)
 	path := "/postoffice/" + url.PathEscape(query)
 	switch {
-	case indianPincode.MatchString(query):
+	case isPincode:
 		path = "/pincode/" + query
 	case postalSearchNumber.MatchString(query):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Please enter a valid 6-digit Indian pincode."})
@@ -104,7 +108,11 @@ func (h *DeliveryHandlers) searchLocations(c *gin.Context) {
 	offices, err := h.postalOffices(c.Request.Context(), path)
 	matches := make([]deliveryLocation, 0, 8)
 	if errors.Is(err, errPincodeNotFound) {
-		c.JSON(http.StatusOK, matches)
+		if isPincode {
+			pincodeNotFound(c)
+		} else {
+			c.JSON(http.StatusOK, matches)
+		}
 		return
 	}
 	if err != nil {
@@ -115,7 +123,7 @@ func (h *DeliveryHandlers) searchLocations(c *gin.Context) {
 	seen := make(map[deliveryLocation]bool)
 	for _, office := range offices {
 		pincode := office.Pincode
-		if pincode == "" && indianPincode.MatchString(query) {
+		if pincode == "" && isPincode {
 			pincode = query
 		}
 		match := deliveryLocation{

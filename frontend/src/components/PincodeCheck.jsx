@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { deliveryError, indianPincode } from '../hooks/useDeliveryZone';
-import { fetchDeliveryZone } from '../services/api';
+import { checkDelivery } from '../utils/deliveryService';
+import DeliveryDetails from './location/DeliveryDetails';
 
 export default function PincodeCheck({ delivery, onSelect, onDone }) {
   const feedbackId = useId();
@@ -13,30 +13,26 @@ export default function PincodeCheck({ delivery, onSelect, onDone }) {
 
   const pincode = draft ?? delivery.pincode;
   const checking = pendingPincode !== null || (delivery.checking && delivery.pincode === pincode);
-  const result = !checking && !problem && delivery.zone?.pincode === pincode ? delivery.zone : null;
   const error = checking ? '' : problem ?? (draft === null ? delivery.error : '');
+  const result = !checking && !error && delivery.zone?.pincode === pincode
+    ? delivery.zone : null;
 
   async function checkPincode(event) {
     event.preventDefault();
     requestRef.current?.abort();
     setProblem(null);
-    if (!indianPincode.test(pincode)) {
-      setPendingPincode(null);
-      setProblem('Please enter a valid 6-digit Indian pincode.');
-      return;
-    }
-
     const controller = new AbortController();
     requestRef.current = controller;
     setPendingPincode(pincode);
     try {
-      const zone = await fetchDeliveryZone(pincode, controller.signal);
-      if (!controller.signal.aborted) {
-        onSelect(zone);
-        setDraft(null);
+      const zone = await checkDelivery(pincode, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!zone.available) {
+        setProblem(zone.message);
+        return;
       }
-    } catch (requestError) {
-      if (!controller.signal.aborted) setProblem(deliveryError(requestError));
+      onSelect(zone);
+      setDraft(null);
     } finally {
       if (!controller.signal.aborted) setPendingPincode(null);
     }
@@ -73,8 +69,8 @@ export default function PincodeCheck({ delivery, onSelect, onDone }) {
           </div>
         )}
         {result && (
-          <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
-            <p><span className="font-semibold">Delivery available to {result.district}, {result.state}</span>{' '}in 3–5 business days (COD &amp; Online Payment available).</p>
+          <div role="status">
+            <DeliveryDetails location={result} />
           </div>
         )}
       </div>

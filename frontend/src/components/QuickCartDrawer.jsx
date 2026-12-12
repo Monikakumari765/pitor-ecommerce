@@ -3,10 +3,12 @@ import { Link, useLocation } from 'react-router-dom';
 import { ShoppingBag, X } from 'lucide-react';
 import Toast from './Toast';
 import DeliveryProgress from './DeliveryProgress';
+import OrderTotals from './OrderTotals';
 import ProductImage from './ProductImage';
 import QuantityStepper from './QuantityStepper';
 import { cartTotals } from '../utils/bundle';
 import { formatRupees } from '../utils/currency';
+import { getShippingFee } from '../utils/deliveryService';
 
 
 export default function QuickCartDrawer({ cart, bundles, deliveryZone, products, onClose, onChooseLocation, updateQuantity, toast }) {
@@ -14,6 +16,7 @@ export default function QuickCartDrawer({ cart, bundles, deliveryZone, products,
   const dialogRef = useRef(null);
   const titleId = useId();
   const { subtotal, bundleSavings, total } = cartTotals(cart, bundles);
+  const shippingFee = getShippingFee(subtotal);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -61,23 +64,19 @@ export default function QuickCartDrawer({ cart, bundles, deliveryZone, products,
           )}
         </div>
         <Toast message={toast} />
-        {cart.length > 0 && (
-          <footer className="border-t border-warm bg-white p-5">
-            <p className="mb-3 flex justify-between font-bold"><span>Subtotal</span><span>{formatRupees(subtotal)}</span></p>
-            {bundleSavings > 0 && (
-              <div className="mb-3 space-y-2 border-t border-warm pt-3 text-sm">
-                <p className="flex justify-between gap-3 font-semibold text-forest"><span>Bundle savings</span><span>−{formatRupees(bundleSavings)}</span></p>
-                <p className="flex justify-between gap-3 font-bold"><span>Total</span><span>{formatRupees(total)}</span></p>
-              </div>
-            )}
-            {isCheckingOut ? (
-              <button type="button" onClick={onClose} className="block w-full rounded-lg bg-forest px-4 py-3 font-semibold text-white hover:bg-forest-hover">Return to checkout</button>
-            ) : (
-              <Link to="/checkout" onClick={onClose} className="block rounded-lg bg-forest px-4 py-3 text-center font-semibold text-white hover:bg-forest-hover">Proceed to Checkout</Link>
-            )}
-            <Link to="/cart" onClick={onClose} className="mt-3 block text-center text-sm font-semibold text-forest underline">View full cart</Link>
-          </footer>
-        )}
+        <footer className="border-t border-warm bg-white p-5">
+          <OrderTotals subtotal={subtotal} bundleSavings={bundleSavings} shippingFee={shippingFee} total={total + shippingFee} />
+          {cart.length > 0 && (
+            <div className="mt-4">
+              {isCheckingOut ? (
+                <button type="button" onClick={onClose} className="block w-full rounded-lg bg-forest px-4 py-3 font-semibold text-white hover:bg-forest-hover">Return to checkout</button>
+              ) : (
+                <Link to="/checkout" onClick={onClose} className="block rounded-lg bg-forest px-4 py-3 text-center font-semibold text-white hover:bg-forest-hover">Proceed to Checkout</Link>
+              )}
+              <Link to="/cart" onClick={onClose} className="mt-3 block text-center text-sm font-semibold text-forest underline">View full cart</Link>
+            </div>
+          )}
+        </footer>
       </section>
     </dialog>
   );

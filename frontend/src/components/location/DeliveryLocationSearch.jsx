@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { LocateFixed, MapPin, Search } from 'lucide-react';
 import { reverseDeliveryLocation, searchDeliveryLocations } from '../../services/api';
-import { indianPincode } from '../../utils/deliveryLocation';
+import { checkDelivery, indianPincode, invalidPincodeMessage } from '../../utils/deliveryService';
+import DeliveryDetails from './DeliveryDetails';
 
 export default function DeliveryLocationSearch({ busy, onSelect }) {
   const [query, setQuery] = useState('');
@@ -21,6 +22,13 @@ export default function DeliveryLocationSearch({ busy, onSelect }) {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
+        if (numeric) {
+          const result = await checkDelivery(normalized, controller.signal);
+          if (!controller.signal.aborted) {
+            setSearch({ query: normalized, matches: result.available ? [result] : [], error: result.message });
+          }
+          return;
+        }
         const results = await searchDeliveryLocations(normalized, controller.signal);
         if (!controller.signal.aborted) setSearch({ query: normalized, matches: results, error: '' });
       } catch (error) {
@@ -33,9 +41,13 @@ export default function DeliveryLocationSearch({ busy, onSelect }) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [normalized, searchable]);
+  }, [normalized, numeric, searchable]);
 
   useEffect(() => () => locationRequest.current?.abort(), []);
+
+  async function chooseLocation(location) {
+    if (await onSelect(location)) setQuery('');
+  }
 
   function detectLocation() {
     if (!navigator.geolocation) {
@@ -94,9 +106,9 @@ export default function DeliveryLocationSearch({ busy, onSelect }) {
               setQuery(event.target.value);
               setDetection({ loading: false, error: '' });
             }} onKeyDown={(event) => {
-              if (event.key === 'Enter' && matches.length) {
+              if (event.key === 'Enter' && !busy && matches.length) {
                 event.preventDefault();
-                void onSelect(matches[0]);
+                void chooseLocation(matches[0]);
               }
             }} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
           </label>
@@ -107,16 +119,24 @@ export default function DeliveryLocationSearch({ busy, onSelect }) {
         {matchingSearch?.error ? <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{matchingSearch.error}</p>
           : searchable && !matchingSearch ? <p role="status" className="text-sm text-stone-600">Searching locations…</p>
           : searchable && matches.length === 0 ? <p role="status" className="text-sm text-stone-600">No matching locations. Try another area or pincode.</p>
-          : numeric && !searchable ? <p className="text-sm text-stone-600">Enter a valid six-digit Indian pincode.</p> : null}
+          : numeric && !searchable ? <p className="text-sm text-stone-600">{invalidPincodeMessage}</p> : null}
         {searchable && matches.length > 0 && (
           <ul aria-label="Location suggestions" className="max-h-56 divide-y divide-warm overflow-y-auto rounded-xl border border-warm bg-white">
             {matches.map((location) => (
               <li key={JSON.stringify(location)}>
-                <button type="button" disabled={busy} onClick={() => void onSelect(location)} className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-sm hover:bg-cream disabled:opacity-60">
+                <button type="button" disabled={busy} onClick={() => void chooseLocation(location)} className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-sm hover:bg-cream disabled:opacity-60">
                   <MapPin className="mt-0.5 size-4 shrink-0 text-forest" aria-hidden="true" />
-                  <span className="min-w-0 break-words"><span className="block font-semibold">{location.area || location.city}</span>
-                    <span className="block text-stone-600">{[location.city, location.state, location.pincode].filter(Boolean).join(', ')}</span>
-                  </span>
+                  {location.available ? (
+                    <span className="min-w-0 flex-1 space-y-1">
+                      <span className="block font-semibold text-forest">Use pincode {location.pincode}</span>
+                      <DeliveryDetails location={location} />
+                    </span>
+                  ) : (
+                    <span className="min-w-0 break-words">
+                      <span className="block font-semibold">{location.area || location.city}</span>
+                      <span className="block text-stone-600">{[location.city, location.state, location.pincode].filter(Boolean).join(', ')}</span>
+                    </span>
+                  )}
                 </button>
               </li>
             ))}

@@ -1,5 +1,3 @@
-export const indianPincode = /^[1-9][0-9]{5}$/;
-
 export function deliveryStorageScope(user, ready) {
   if (!ready) return null;
   if (user?.uid) return `firebase:${user.uid}`;

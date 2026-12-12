@@ -19,8 +19,8 @@ func TestSearchDeliveryLocations(t *testing.T) {
 		case "/postoffice/Indore G.P.O.":
 		case "/pincode/452020":
 			body = `[{"Status":"Success","PostOffice":[{"Name":"Palda","District":"Indore","State":"Madhya Pradesh"}]}]`
-		case "/postoffice/Nowhere":
-			body = `[{"Status":"Error","PostOffice":null}]`
+		case "/postoffice/Nowhere", "/pincode/999999":
+			body = `[{"Status":"Error","Message":"No records found","PostOffice":null}]`
 		default:
 			t.Fatalf("unexpected postal lookup: %s", request.URL)
 		}
@@ -37,7 +37,9 @@ func TestSearchDeliveryLocations(t *testing.T) {
 		{"452020", http.StatusOK, "452020"},
 		{"Indore%20G.P.O.", http.StatusOK, "452001"},
 		{"Nowhere", http.StatusOK, ""},
+		{"999999", http.StatusNotFound, ""},
 		{"052020", http.StatusBadRequest, ""},
+		{"52020", http.StatusBadRequest, ""},
 	} {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/delivery-locations/search?q="+test.query, nil))

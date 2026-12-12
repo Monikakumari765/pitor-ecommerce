@@ -94,7 +94,7 @@ func GenerateOrderInvoicePDF(order Order, items []OrderItem) ([]byte, error) {
 		writeInvoiceItem(pdf, index, item, price, lineTotal)
 	}
 
-	writeInvoiceSummary(pdf, subtotal, amountToPaise(order.DiscountAmount), amountToPaise(order.TotalAmount))
+	writeInvoiceSummary(pdf, subtotal, amountToPaise(order.DiscountAmount), amountToPaise(order.ShippingFee), amountToPaise(order.TotalAmount))
 
 	var output bytes.Buffer
 	if err := pdf.Output(&output); err != nil {
@@ -176,9 +176,12 @@ func writeInvoiceItem(pdf *fpdf.Fpdf, index int, item OrderItem, price, lineTota
 	pdf.SetY(y + rowHeight)
 }
 
-func writeInvoiceSummary(pdf *fpdf.Fpdf, subtotal, discount, total int64) {
+func writeInvoiceSummary(pdf *fpdf.Fpdf, subtotal, discount, shipping, total int64) {
 	rowCount := 3
 	if discount > 0 {
+		rowCount++
+	}
+	if shipping > 0 {
 		rowCount++
 	}
 	ensureInvoiceRoom(pdf, 8+float64(rowCount)*8)
@@ -194,6 +197,9 @@ func writeInvoiceSummary(pdf *fpdf.Fpdf, subtotal, discount, total int64) {
 	writeRow("Subtotal", invoiceAmount(subtotal), false)
 	if discount > 0 {
 		writeRow("Discount", "-"+invoiceAmount(discount), false)
+	}
+	if shipping > 0 {
+		writeRow("Delivery Fee", invoiceAmount(shipping), false)
 	}
 	// Extract the included GST from the discounted, tax-inclusive total and round to the nearest paise.
 	tax := (total*18 + 59) / 118

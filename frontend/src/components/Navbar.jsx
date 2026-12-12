@@ -47,10 +47,10 @@ export default function Navbar({
           <MapPin aria-hidden="true" className="size-4 shrink-0" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-bold leading-tight">
-              {deliveryZone ? `Delivery in ${deliveryZone.delivery_label}` : 'Delivery location'}
+              {deliveryZone?.headerLabel || 'Delivery location'}
             </span>
             <span className="mt-0.5 block truncate text-xs text-stone-700">
-              {deliveryZone ? `${deliveryZone.label ? `${deliveryZone.label} - ` : ''}${[deliveryZone.pincode, deliveryZone.city, deliveryZone.street || deliveryZone.area].filter(Boolean).join(', ')}`
+              {deliveryZone ? `${deliveryZone.label ? `${deliveryZone.label} - ` : ''}${deliveryZone.pincode}, ${deliveryZone.district}`
                 : 'Select delivery location'}
             </span>
           </span>

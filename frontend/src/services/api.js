@@ -164,20 +164,6 @@ export async function createAdminStreamTicket() {
   return data.ticket;
 }
 
-export async function fetchDeliveryZone(pincode, signal) {
-  const { data } = await api.get(`/delivery-zones/${encodeURIComponent(pincode)}`, { signal, timeout: 10_000 });
-  if (String(data?.pincode) !== pincode || typeof data.city !== 'string' || !data.city.trim() ||
-      typeof data.district !== 'string' || !data.district.trim() ||
-      typeof data.state !== 'string' || !data.state.trim() ||
-      typeof data.delivery_label !== 'string' || typeof data.cod_available !== 'boolean' ||
-      typeof data.express_available !== 'boolean' ||
-      !Number.isInteger(data.minimum_delivery_days) || !Number.isInteger(data.maximum_delivery_days) ||
-      (data.express_available && (!Number.isInteger(data.eta_minutes) || data.eta_minutes <= 0))) {
-    throw new Error('Invalid delivery availability response');
-  }
-  return { ...data, pincode };
-}
-
 export async function fetchAddresses(signal) {
   const { data } = await api.get('/addresses', { signal });
   return data;

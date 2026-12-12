@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { MapPin, X } from 'lucide-react';
-import { fetchDeliveryZone } from '../services/api';
-import { deliveryError } from '../hooks/useDeliveryZone';
-import { indianPincode } from '../utils/deliveryLocation';
+import { X } from 'lucide-react';
+import { checkDelivery } from '../utils/deliveryService';
 import DeliveryAddressForm from './location/DeliveryAddressForm';
+import DeliveryDetails from './location/DeliveryDetails';
 import DeliveryLocationSearch from './location/DeliveryLocationSearch';
 import SavedDeliveryAddresses from './location/SavedDeliveryAddresses';
 
@@ -29,30 +28,28 @@ export default function DeliveryLocationModal({ delivery, addressBook, onSelect,
   async function selectLocation(location, save = false) {
     if (requestRef.current) return;
     setError('');
-    if (!indianPincode.test(location.pincode)) {
-      setError('Please enter a valid 6-digit Indian pincode.');
-      return;
-    }
-
     const controller = new AbortController();
     requestRef.current = controller;
     setChecking(true);
     try {
-      const verified = await fetchDeliveryZone(location.pincode, controller.signal);
+      const verified = location.available ? location : await checkDelivery(location.pincode, controller.signal);
       if (controller.signal.aborted) return;
+      if (!verified.available) {
+        setError(verified.message);
+        return;
+      }
       const selected = {
         label: location.label || '',
         street: location.street || '',
         area: location.area || '',
         city: location.city || verified.city,
-        state: location.state || verified.state,
+        state: verified.state,
         pincode: verified.pincode,
       };
       const address = save ? addressBook.saveAddress({ ...selected, id: location.id }) : location;
       onSelect({ ...verified, ...selected, addressId: address.id || null });
-      onClose();
-    } catch (requestError) {
-      if (!controller.signal.aborted) setError(deliveryError(requestError));
+      if (save) setForm(null);
+      return true;
     } finally {
       if (!controller.signal.aborted) {
         requestRef.current = null;
@@ -93,13 +90,13 @@ export default function DeliveryLocationModal({ delivery, addressBook, onSelect,
           </section>
         ) : (
           <>
-            <DeliveryLocationSearch busy={checking || Boolean(deleting)} onSelect={selectLocation} />
             {delivery.zone && (
-              <p className="flex items-start gap-2 text-sm text-forest">
-                <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                <span>Current location · {[delivery.zone.label, delivery.zone.city, delivery.zone.pincode].filter(Boolean).join(', ')}</span>
-              </p>
+              <div role="status" className="space-y-1">
+                <p className="text-sm text-forest">Current location · {[delivery.zone.label, delivery.zone.pincode].filter(Boolean).join(', ')}</p>
+                <DeliveryDetails location={delivery.zone} />
+              </div>
             )}
+            <DeliveryLocationSearch busy={checking || Boolean(deleting)} onSelect={selectLocation} />
             <SavedDeliveryAddresses
               addresses={addressBook.addresses}
               activeId={delivery.zone?.addressId}
@@ -117,6 +114,9 @@ export default function DeliveryLocationModal({ delivery, addressBook, onSelect,
                   <button type="button" onClick={removeAddress} className="rounded-lg bg-red-700 px-3 py-2 text-white hover:bg-red-800">Delete address</button>
                 </div>
               </section>
+            )}
+            {delivery.zone && (
+              <button type="button" onClick={onClose} className="w-full rounded-lg bg-forest px-4 py-2.5 font-semibold text-white hover:bg-forest-hover">Done</button>
             )}
           </>
         )}

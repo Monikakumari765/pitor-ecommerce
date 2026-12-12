@@ -133,7 +133,7 @@ func (handlers *APIHandlers) GetAnalytics(c *gin.Context) {
 	var result []byte
 	err := handlers.pool.QueryRow(c.Request.Context(), `
 		WITH paid_orders AS NOT MATERIALIZED (
-			SELECT id, created_at, total_amount, discount_amount
+			SELECT id, created_at, total_amount, discount_amount, shipping_fee
 			FROM orders
 			WHERE status IN ('PAID', 'PACKED', 'SHIPPED', 'DELIVERED')
 		),
@@ -154,7 +154,7 @@ func (handlers *APIHandlers) GetAnalytics(c *gin.Context) {
 		sold_items AS (
 			SELECT p.id AS product_id, p.name, p.category, oi.quantity,
 				oi.quantity * oi.unit_price * CASE WHEN o.discount_amount = 0 THEN 1
-					ELSE o.total_amount / (o.total_amount + o.discount_amount) END AS net_revenue
+					ELSE (o.total_amount - o.shipping_fee) / (o.total_amount - o.shipping_fee + o.discount_amount) END AS net_revenue
 			FROM paid_orders AS o
 			JOIN order_items AS oi ON oi.order_id = o.id
 			JOIN products AS p ON p.id = oi.product_id

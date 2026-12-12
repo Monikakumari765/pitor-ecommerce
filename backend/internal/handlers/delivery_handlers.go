@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -55,7 +54,7 @@ func (h *DeliveryHandlers) getZone(c *gin.Context) {
 	}
 	district, state, err := h.lookupPincode(c.Request.Context(), pincode)
 	if errors.Is(err, errPincodeNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"code": "PINCODE_NOT_FOUND", "error": "Delivery is unavailable for this pincode."})
+		pincodeNotFound(c)
 		return
 	}
 	if err != nil {
@@ -64,26 +63,28 @@ func (h *DeliveryHandlers) getZone(c *gin.Context) {
 		return
 	}
 
-	result := gin.H{"pincode": pincode, "city": district, "district": district, "state": state, "eta_minutes": nil,
-		"express_available": false, "delivery_label": "3–5 business days",
-		"minimum_delivery_days": 3, "maximum_delivery_days": 5, "cod_available": true}
-
-	// Local zones supply an optional express ETA after postal validation succeeds.
-	ctx, cancel := context.WithTimeout(c.Request.Context(), time.Second)
-	defer cancel()
-	var minutes int
-	err = h.pool.QueryRow(ctx, `SELECT eta_minutes FROM delivery_zones
-		WHERE pincode = $1 AND express_available`, pincode).Scan(&minutes)
-	if err == nil {
-		result["eta_minutes"] = minutes
-		result["express_available"] = true
-		result["delivery_label"] = fmt.Sprintf("%d mins", minutes)
-		result["minimum_delivery_days"] = 0
-		result["maximum_delivery_days"] = 0
-	} else if !errors.Is(err, pgx.ErrNoRows) {
-		_ = c.Error(fmt.Errorf("load optional express estimate: %w", err))
+	express := false
+	speed, label := "Standard Delivery", "4–6 business days"
+	minimumDays, maximumDays := 4, 6
+	switch strings.ToLower(district) {
+	case "indore", "patna":
+		express = true
+		speed, label = "Express Delivery", "1–2 days"
+		minimumDays, maximumDays = 1, 2
+	case "new delhi", "central delhi", "south delhi", "mumbai", "mumbai suburban",
+		"bengaluru", "bangalore", "hyderabad", "kolkata", "pune", "chennai":
+		speed, label = "Fast Delivery", "2–3 days"
+		minimumDays, maximumDays = 2, 3
 	}
-	c.JSON(http.StatusOK, result)
+	c.JSON(http.StatusOK, gin.H{
+		"pincode": pincode, "city": district, "district": district, "state": state, "eta_minutes": nil,
+		"express_available": express, "delivery_label": label, "delivery_message": speed + " in " + label + " (COD Available)",
+		"minimum_delivery_days": minimumDays, "maximum_delivery_days": maximumDays, "cod_available": true,
+	})
+}
+
+func pincodeNotFound(c *gin.Context) {
+	c.JSON(http.StatusNotFound, gin.H{"code": "PINCODE_NOT_FOUND", "error": "Delivery is unavailable for this pincode."})
 }
 
 type savedAddress struct {

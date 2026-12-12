@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, CreditCard, LockKeyhole } from 'lucide-react';
+import OrderTotals from '../../components/OrderTotals';
 import ProductImage from '../../components/ProductImage';
 import RazorpayMockModal from '../../components/RazorpayMockModal';
+import DeliveryDetails from '../../components/location/DeliveryDetails';
 import {
   authorizeMockRazorpayPayment,
   createOrder,
@@ -15,7 +17,8 @@ import {
 } from '../../services/api';
 import { addressLine } from '../../utils/deliveryLocation';
 import { cartTotals } from '../../utils/bundle';
-import { formatRupees } from '../../utils/currency';
+import { formatCompactRupees, formatRupees } from '../../utils/currency';
+import { checkDelivery, getShippingFee, indianPincode } from '../../utils/deliveryService';
 
 const inputClassName =
   'w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-ink outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
@@ -69,6 +72,40 @@ export default function CheckoutPage({
   const [isSavingAddress, setIsSavingAddress] = useState(false);
   const [addressError, setAddressError] = useState('');
   const [addressNotice, setAddressNotice] = useState('');
+  const [deliveryLookup, setDeliveryLookup] = useState(null);
+  const [deliveryRetry, setDeliveryRetry] = useState(0);
+  const [previousDeliveryZone, setPreviousDeliveryZone] = useState(deliveryZone);
+  const postalCode = shippingAddress.postalCode;
+  const activeDelivery = deliveryZone?.pincode === postalCode ? deliveryZone : null;
+  const checkoutDelivery = activeDelivery || (deliveryLookup?.pincode === postalCode ? deliveryLookup.result : null);
+  const checkingDelivery = indianPincode.test(postalCode) && !checkoutDelivery;
+
+  if (previousDeliveryZone !== deliveryZone) {
+    setPreviousDeliveryZone(deliveryZone);
+    if (deliveryZone) {
+      setShippingAddress({
+        ...shippingAddress,
+        address: currentDeliveryAddress || (postalCode === deliveryZone.pincode ? shippingAddress.address : ''),
+        city: deliveryZone.city,
+        postalCode: deliveryZone.pincode,
+      });
+      setSelectedAddressId(String(deliveryZone.addressId ?? ''));
+      setAddressNotice('');
+    }
+  }
+
+  useEffect(() => {
+    if (activeDelivery || !indianPincode.test(postalCode)) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      const result = await checkDelivery(postalCode, controller.signal);
+      if (!controller.signal.aborted) setDeliveryLookup({ pincode: postalCode, result });
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeDelivery, deliveryRetry, postalCode]);
 
   useEffect(() => {
     if (!authUser) return;
@@ -169,7 +206,8 @@ export default function CheckoutPage({
 
   const { subtotal, bundleSavings, total: discountedSubtotal } = cartTotals(cart, bundles);
   const appliedCoupon = couponQuote?.subtotal === discountedSubtotal ? couponQuote : null;
-  const total = appliedCoupon?.final_total ?? discountedSubtotal;
+  const shippingFee = getShippingFee(subtotal);
+  const total = (appliedCoupon?.final_total ?? discountedSubtotal) + shippingFee;
   const promoNeedsApplying = Boolean(promoCode.trim() && !appliedCoupon);
 
   const applyPromo = async () => {
@@ -373,7 +411,7 @@ export default function CheckoutPage({
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (cart.length === 0 || isSubmitting || isApplyingPromo || promoNeedsApplying || !reservationReady) return;
+    if (cart.length === 0 || isSubmitting || isApplyingPromo || promoNeedsApplying || !reservationReady || !checkoutDelivery?.available) return;
 
     setIsSubmitting(true);
     setSubmitError('');
@@ -504,7 +542,11 @@ export default function CheckoutPage({
               </div>
             )}
             <div className="mt-4 flex items-center justify-between gap-4">
-              <span className="text-sm text-gray-500">Total</span>
+              <span className="text-sm text-gray-500">Delivery Fee</span>
+              <span className="text-sm font-semibold text-ink">{paymentOrder.shipping_fee > 0 ? formatCompactRupees(paymentOrder.shipping_fee) : 'FREE'}</span>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-4">
+              <span className="text-sm text-gray-500">Total Paid</span>
               <span className="font-bold text-ink">
                 {formatRupees(paymentOrder.total_amount)}
               </span>
@@ -547,6 +589,7 @@ export default function CheckoutPage({
           <p className="mt-4 text-gray-600">
             Order <span className="font-semibold text-ink">#{paymentOrder.id}</span>
           </p>
+          {isPending && <p className="mt-2 font-semibold text-ink">Total Payable {formatRupees(paymentOrder.total_amount)}</p>}
           <p className="mt-2 text-gray-700" aria-live="polite">
             Payment status:{' '}
             <span className={`font-bold ${isPending ? 'text-amber-700' : 'text-red-700'}`}>
@@ -828,28 +871,22 @@ export default function CheckoutPage({
             )}
           </div>
 
-          <div className="mt-6 space-y-3 border-t border-warm pt-5 text-sm">
-            <div className="flex justify-between text-gray-600">
-              <span>Subtotal</span><span>{formatRupees(subtotal)}</span>
+          <div className="mt-6 border-t border-warm pt-5">
+            <OrderTotals subtotal={subtotal} bundleSavings={bundleSavings} coupon={appliedCoupon} shippingFee={shippingFee} total={total} />
+            <div className="mt-4" role="status">
+              {checkoutDelivery?.available && <DeliveryDetails location={checkoutDelivery} />}
+              {checkingDelivery && <p className="text-sm text-stone-600">Checking delivery availability…</p>}
+              {checkoutDelivery && !checkoutDelivery.available && <p className="text-sm text-red-700">{checkoutDelivery.message}</p>}
             </div>
-            {bundleSavings > 0 && (
-              <div className="flex justify-between gap-3 font-semibold text-forest">
-                <span>Bundle savings</span><span>−{formatRupees(bundleSavings)}</span>
-              </div>
+            {checkoutDelivery?.retryable && (
+              <button type="button" onClick={() => { setDeliveryLookup(null); setDeliveryRetry((attempt) => attempt + 1); }} className="mt-1 text-sm font-semibold text-forest underline">
+                Retry pincode check
+              </button>
             )}
-            {appliedCoupon && (
-              <div className="flex justify-between gap-3 font-medium text-green-700">
-                <span>Discount <span className="rounded-full border border-gold bg-cream px-2 py-0.5 text-xs font-semibold text-[#79531D]">{appliedCoupon.code}</span></span>
-                <span>−{formatRupees(appliedCoupon.discount_amount)}</span>
-              </div>
-            )}
-            <div className="flex justify-between text-base font-bold text-ink">
-              <span>Total</span><span>{formatRupees(total)}</span>
-            </div>
           </div>
           <button
             type="submit"
-            disabled={isSubmitting || isReserving || isApplyingPromo || promoNeedsApplying || !reservationReady}
+            disabled={isSubmitting || isReserving || isApplyingPromo || promoNeedsApplying || !reservationReady || checkingDelivery || checkoutDelivery?.available === false}
             className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-forest px-4 py-3 font-semibold text-white transition hover:bg-forest-hover disabled:cursor-not-allowed disabled:opacity-70"
           >
             <LockKeyhole className="h-4 w-4" />

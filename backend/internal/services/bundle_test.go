@@ -71,13 +71,13 @@ func TestBundleDiscountPersistsWithCouponAndIdempotentReplay(t *testing.T) {
 
 	orders := NewOrderService(pool)
 	order, created, err := orders.CreateOrder(ctx, input)
-	// 4.10 subtotal, 0.47 bundle discount rounded from 0.465, then 0.36 coupon discount.
-	if err != nil || !created || order.TotalAmount != 3.27 || order.DiscountAmount != 0.83 || order.CouponCode != coupon.Code {
-		t.Fatalf("CreateOrder() = (%+v, %t, %v), want a 3.27 total with 0.83 discount", order, created, err)
+	// 4.10 subtotal, 0.83 combined discounts, then 49.00 shipping.
+	if err != nil || !created || order.TotalAmount != 52.27 || order.ShippingFee != 49 || order.DiscountAmount != 0.83 || order.CouponCode != coupon.Code {
+		t.Fatalf("CreateOrder() = (%+v, %t, %v), want a 52.27 total with 0.83 discount and 49.00 shipping", order, created, err)
 	}
 
 	replay, created, err := orders.CreateOrder(ctx, input)
-	if err != nil || created || replay.ID != order.ID || replay.TotalAmount != order.TotalAmount {
+	if err != nil || created || replay.ID != order.ID || replay.TotalAmount != order.TotalAmount || replay.ShippingFee != order.ShippingFee {
 		t.Fatalf("replay = (%+v, %t, %v), want original order", replay, created, err)
 	}
 }

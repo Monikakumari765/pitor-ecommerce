@@ -72,7 +72,7 @@ func TestConcurrentCouponRedemption(t *testing.T) {
 		}
 	}
 	if rejections != 1 || winner.order.CouponCode != coupon.Code ||
-		winner.order.DiscountAmount != quote.DiscountAmount || winner.order.TotalAmount != quote.FinalTotal {
+		winner.order.DiscountAmount != quote.DiscountAmount || winner.order.TotalAmount != 49.87 || winner.order.ShippingFee != 49 {
 		t.Fatalf("redemption results = %d rejected, order %+v", rejections, winner.order)
 	}
 

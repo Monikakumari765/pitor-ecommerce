@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -36,11 +37,12 @@ func TestLookupPincode(t *testing.T) {
 			state:    "Madhya Pradesh",
 		},
 		{
-			name:     "explicit error",
-			body:     `[{"Status":"Error","PostOffice":null}]`,
+			name:     "no postal records",
+			body:     `[{"Status":"Error","Message":"No records found","PostOffice":null}]`,
 			status:   http.StatusOK,
 			notFound: true,
 		},
+		{name: "postal service error", body: `[{"Status":"Error","Message":"Service unavailable","PostOffice":null}]`, status: http.StatusOK},
 		{name: "empty post offices", body: `[{"Status":"Success","PostOffice":[]}]`, status: http.StatusOK},
 		{name: "missing state", body: `[{"Status":"Success","PostOffice":[{"District":"Indore"}]}]`, status: http.StatusOK},
 		{name: "invalid JSON", body: `<html>Unavailable</html>`, status: http.StatusOK},
@@ -79,7 +81,7 @@ func TestDeliveryZoneErrorResponses(t *testing.T) {
 		case "/pincode/999999":
 			return &http.Response{
 				StatusCode: http.StatusOK,
-				Body:       io.NopCloser(strings.NewReader(`[{"Status":"Error","PostOffice":null}]`)),
+				Body:       io.NopCloser(strings.NewReader(`[{"Status":"Error","Message":"No records found","PostOffice":null}]`)),
 			}, nil
 		case "/pincode/452020":
 			return nil, errors.New("network unavailable")
@@ -96,6 +98,7 @@ func TestDeliveryZoneErrorResponses(t *testing.T) {
 		status  int
 		body    string
 	}{
+		{"52020", http.StatusBadRequest, "Please enter a valid 6-digit Indian pincode."},
 		{"052020", http.StatusBadRequest, "Please enter a valid 6-digit Indian pincode."},
 		{"999999", http.StatusNotFound, "Delivery is unavailable for this pincode."},
 		{"452020", http.StatusBadGateway, "Unable to verify pincode right now. Please try again."},
@@ -105,6 +108,57 @@ func TestDeliveryZoneErrorResponses(t *testing.T) {
 			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/delivery-zones/"+test.pincode, nil))
 			if response.Code != test.status || !strings.Contains(response.Body.String(), test.body) {
 				t.Fatalf("response = %d %s, want %d with %q", response.Code, response.Body, test.status, test.body)
+			}
+		})
+	}
+}
+
+func TestDeliveryZoneEstimates(t *testing.T) {
+	for _, test := range []struct {
+		pincode, district, state, label, message string
+		express                                  bool
+		minDays, maxDays                         int
+	}{
+		{"452001", "Indore", "Madhya Pradesh", "1–2 days", "Express Delivery in 1–2 days (COD Available)", true, 1, 2},
+		{"800001", "Patna", "Bihar", "1–2 days", "Express Delivery in 1–2 days (COD Available)", true, 1, 2},
+		{"110001", "Central Delhi", "Delhi", "2–3 days", "Fast Delivery in 2–3 days (COD Available)", false, 2, 3},
+		{"560045", "Bangalore", "Karnataka", "2–3 days", "Fast Delivery in 2–3 days (COD Available)", false, 2, 3},
+		{"462001", "Bhopal", "Madhya Pradesh", "4–6 business days", "Standard Delivery in 4–6 business days (COD Available)", false, 4, 6},
+	} {
+		t.Run(test.pincode, func(t *testing.T) {
+			handler := NewDeliveryHandlers(nil)
+			handler.postalClient.Transport = postalTestTransport(func(request *http.Request) (*http.Response, error) {
+				if request.URL.Path != "/pincode/"+test.pincode {
+					t.Fatalf("unexpected postal lookup: %s", request.URL)
+				}
+				body := `[{"Status":"Success","PostOffice":[{"District":"` + test.district + `","State":"` + test.state + `"}]}]`
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			router := gin.New()
+			handler.RegisterRoutes(router)
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/delivery-zones/"+test.pincode, nil))
+			if response.Code != http.StatusOK {
+				t.Fatalf("response = %d %s", response.Code, response.Body)
+			}
+			var zone struct {
+				Pincode  string `json:"pincode"`
+				District string `json:"district"`
+				State    string `json:"state"`
+				Label    string `json:"delivery_label"`
+				Message  string `json:"delivery_message"`
+				Express  bool   `json:"express_available"`
+				COD      bool   `json:"cod_available"`
+				MinDays  int    `json:"minimum_delivery_days"`
+				MaxDays  int    `json:"maximum_delivery_days"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &zone); err != nil {
+				t.Fatal(err)
+			}
+			if zone.Pincode != test.pincode || zone.District != test.district || zone.State != test.state ||
+				zone.Label != test.label || zone.Message != test.message || zone.Express != test.express ||
+				!zone.COD || zone.MinDays != test.minDays || zone.MaxDays != test.maxDays {
+				t.Fatalf("unexpected delivery zone: %+v", zone)
 			}
 		})
 	}

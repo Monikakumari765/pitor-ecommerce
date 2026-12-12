@@ -24,6 +24,18 @@ var (
 	ErrOrderNotCancellable = errors.New("order cannot be cancelled")
 )
 
+const (
+	freeShippingThresholdPaise = 49_900
+	standardShippingFeePaise   = 4_900
+)
+
+func shippingFeePaise(subtotal int64) int64 {
+	if subtotal == 0 || subtotal >= freeShippingThresholdPaise {
+		return 0
+	}
+	return standardShippingFeePaise
+}
+
 type OrderService struct {
 	pool   *pgxpool.Pool
 	broker *EventBroker
@@ -62,6 +74,7 @@ type Order struct {
 	CustomerEmail     string      `json:"customer_email"`
 	ShippingAddress   string      `json:"shipping_address"`
 	TotalAmount       float64     `json:"total_amount"`
+	ShippingFee       float64     `json:"shipping_fee"`
 	CouponCode        string      `json:"coupon_code,omitempty"`
 	DiscountAmount    float64     `json:"discount_amount"`
 	Status            string      `json:"status"`
@@ -300,7 +313,6 @@ func (service *OrderService) CreateOrder(
 	}
 
 	discountPaise := bundleDiscountPaise(input.BundleProductIDs, prices)
-	orderStatus := "PENDING"
 	couponCode := normalizeCouponCode(input.CouponCode)
 	if couponCode != "" {
 		coupon, err := loadCoupon(ctx, tx, couponCode, true)
@@ -315,26 +327,30 @@ func (service *OrderService) CreateOrder(
 		if _, err := tx.Exec(ctx, `UPDATE coupons SET used_count = used_count + 1 WHERE id = $1`, coupon.ID); err != nil {
 			return Order{}, false, fmt.Errorf("record promo code redemption: %w", err)
 		}
-		if subtotalPaise == discountPaise {
-			orderStatus = "PAID"
-		}
+	}
+	shippingPaise := shippingFeePaise(subtotalPaise)
+	totalPaise := subtotalPaise - discountPaise + shippingPaise
+	orderStatus := "PENDING"
+	if totalPaise == 0 {
+		orderStatus = "PAID"
 	}
 
 	var orderID int
 	if err := tx.QueryRow(
 		ctx,
 		`INSERT INTO orders (idempotency_key, customer_name, customer_email, shipping_address, total_amount,
-		                     coupon_code, discount_amount, status)
-		 VALUES ($1, $2, $3, $4, $5::bigint / 100.0, NULLIF($6, ''), $7::bigint / 100.0, $8)
+		                     coupon_code, discount_amount, status, shipping_fee)
+		 VALUES ($1, $2, $3, $4, $5::bigint / 100.0, NULLIF($6, ''), $7::bigint / 100.0, $8, $9::bigint / 100.0)
 		 RETURNING id`,
 		input.IdempotencyKey,
 		input.CustomerName,
 		input.CustomerEmail,
 		input.ShippingAddress,
-		subtotalPaise-discountPaise,
+		totalPaise,
 		couponCode,
 		discountPaise,
 		orderStatus,
+		shippingPaise,
 	).Scan(&orderID); err != nil {
 		var pgError *pgconn.PgError
 		if errors.As(err, &pgError) && pgError.Code == "23505" {
@@ -412,7 +428,7 @@ func (service *OrderService) ListOrders(ctx context.Context) ([]Order, error) {
 	rows, err := service.pool.Query(
 		ctx,
 		`SELECT id, customer_name, customer_email, shipping_address,
-		        total_amount, status, created_at, COALESCE(coupon_code, ''), discount_amount
+		        total_amount, status, created_at, COALESCE(coupon_code, ''), discount_amount, shipping_fee
 		 FROM orders
 		 ORDER BY created_at DESC, id DESC`,
 	)
@@ -434,6 +450,7 @@ func (service *OrderService) ListOrders(ctx context.Context) ([]Order, error) {
 			&order.CreatedAt,
 			&order.CouponCode,
 			&order.DiscountAmount,
+			&order.ShippingFee,
 		); err != nil {
 			return nil, fmt.Errorf("scan order: %w", err)
 		}
@@ -455,7 +472,7 @@ func (service *OrderService) ListOrders(ctx context.Context) ([]Order, error) {
 func (service *OrderService) ListCustomerOrders(ctx context.Context, customerEmail string) ([]Order, error) {
 	rows, err := service.pool.Query(ctx,
 		`SELECT o.id, o.idempotency_key, o.customer_name, o.customer_email,
-		        o.shipping_address, o.total_amount, o.status, o.created_at, COALESCE(o.coupon_code, ''), o.discount_amount,
+		        o.shipping_address, o.total_amount, o.status, o.created_at, COALESCE(o.coupon_code, ''), o.discount_amount, o.shipping_fee,
 		        oi.product_id, p.name, p.sku, p.image_url, oi.quantity, oi.unit_price
 		 FROM orders AS o
 		 JOIN order_items AS oi ON oi.order_id = o.id
@@ -478,6 +495,7 @@ func (service *OrderService) ListCustomerOrders(ctx context.Context, customerEma
 			&order.ShippingAddress, &order.TotalAmount, &order.Status, &order.CreatedAt,
 			&order.CouponCode,
 			&order.DiscountAmount,
+			&order.ShippingFee,
 			&item.ProductID, &item.ProductName, &item.SKU, &item.ImageURL, &item.Quantity, &item.UnitPrice,
 		); err != nil {
 			return nil, fmt.Errorf("scan customer order: %w", err)
@@ -719,7 +737,7 @@ func getOrderByID(
 		ctx,
 		`SELECT id, idempotency_key, customer_name, customer_email, shipping_address,
 		        total_amount, status, created_at, COALESCE(coupon_code, ''), discount_amount,
-		        COALESCE(razorpay_payment_id, '')
+		        shipping_fee, COALESCE(razorpay_payment_id, '')
 		 FROM orders WHERE id = $1`,
 		orderID,
 	).Scan(
@@ -733,6 +751,7 @@ func getOrderByID(
 		&order.CreatedAt,
 		&order.CouponCode,
 		&order.DiscountAmount,
+		&order.ShippingFee,
 		&order.RazorpayPaymentID,
 	); err != nil {
 		return Order{}, err
