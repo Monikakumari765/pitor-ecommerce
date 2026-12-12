@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import DeliveryLocationModal from './components/DeliveryLocationModal';
+import QuickCartDrawer from './components/QuickCartDrawer';
 import HomePage from './pages/store/HomePage';
 import CartPage from './pages/store/CartPage';
 import CheckoutPage from './pages/store/CheckoutPage';
@@ -20,6 +22,14 @@ function App() {
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [submittedSearchQuery, setSubmittedSearchQuery] = useState(null);
+  const [deliveryZone, setDeliveryZone] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('pitor_delivery_zone') || 'null');
+    } catch {
+      return null;
+    }
+  });
+  const [shopDialog, setShopDialog] = useState(null);
   const [cart, setCart] = useState([]);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -89,7 +99,7 @@ function App() {
     setCart((currentCart) =>
       currentCart.map((item) =>
         item.id === productId
-          ? { ...item, quantity: Math.min(quantity, product.available_stock) }
+          ? { ...item, quantity: Math.min(quantity, Math.max(item.quantity, product.available_stock)) }
           : item,
       ),
     );
@@ -107,18 +117,63 @@ function App() {
     <BrowserRouter>
       <Navbar
         cartCount={cartCount}
+        deliveryZone={deliveryZone}
+        onChooseLocation={() => setShopDialog('location')}
+        onOpenCart={() => setShopDialog('cart')}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         onSearchSubmit={setSubmittedSearchQuery}
         authUser={authUser}
         onLogout={logout}
       />
+      {shopDialog === 'location' && (
+        <DeliveryLocationModal
+          deliveryZone={deliveryZone}
+          onSelect={(zone) => {
+            setDeliveryZone(zone);
+            setShopDialog(null);
+            try { localStorage.setItem('pitor_delivery_zone', JSON.stringify(zone)); } catch { /* Location still works for this visit. */ }
+          }}
+          onClose={() => setShopDialog(null)}
+        />
+      )}
+      {shopDialog === 'cart' && (
+        <QuickCartDrawer
+          cart={cart}
+          products={products}
+          deliveryZone={deliveryZone}
+          updateQuantity={updateQuantity}
+          onChooseLocation={() => setShopDialog('location')}
+          onClose={() => setShopDialog(null)}
+        />
+      )}
       {backendError && (
         <div
           role="alert"
           className="bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-800"
         >
-          {backendError}
+          {shopDialog === 'location' && (
+        <DeliveryLocationModal
+          deliveryZone={deliveryZone}
+          onSelect={(zone) => {
+            setDeliveryZone(zone);
+            setShopDialog(null);
+            try { localStorage.setItem('pitor_delivery_zone', JSON.stringify(zone)); } catch { /* Location still works for this visit. */ }
+          }}
+          onClose={() => setShopDialog(null)}
+        />
+      )}
+      {shopDialog === 'cart' && (
+        <QuickCartDrawer
+          cart={cart}
+          products={products}
+          deliveryZone={deliveryZone}
+          updateQuantity={updateQuantity}
+          onChooseLocation={() => setShopDialog('location')}
+          onClose={() => setShopDialog(null)}
+        />
+      )}
+      {backendError}
           <button
             type="button"
             onClick={refreshData}
@@ -138,6 +193,7 @@ function App() {
               searchQuery={searchQuery}
               submittedSearchQuery={submittedSearchQuery}
               addToCart={addToCart}
+              updateQuantity={updateQuantity}
               cart={cart}
               clearSearch={() => {
                 setSearchQuery('');
@@ -163,6 +219,8 @@ function App() {
           path="/checkout"
           element={
             <CheckoutPage
+              key={authUser?.id ?? 'guest'}
+              authUser={authUser}
               cart={cart}
               clearCart={clearCart}
               refreshData={refreshData}

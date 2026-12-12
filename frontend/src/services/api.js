@@ -162,3 +162,18 @@ export async function createAdminStreamTicket() {
   const { data } = await api.post('/admin/stream-ticket');
   return data.ticket;
 }
+
+export async function fetchDeliveryZone(pincode) {
+  const { data } = await api.get(`/delivery-zones/${encodeURIComponent(pincode)}`);
+  return data;
+}
+
+export async function fetchAddresses(signal) {
+  const { data } = await api.get('/addresses', { signal });
+  return data;
+}
+
+export async function saveAddress(address) {
+  const { data } = await api.post('/addresses', address);
+  return data;
+}

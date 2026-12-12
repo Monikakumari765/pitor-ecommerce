@@ -16,6 +16,8 @@ export default function ProductDetailsModal({
   onClose,
   onSelectProduct,
   onReviewSaved,
+  cart,
+  onAddToCart,
 }) {
   const dialogRef = useRef(null);
   const titleRef = useRef(null);
@@ -36,6 +38,11 @@ export default function ProductDetailsModal({
     .filter((item) => item.category === product.category && item.id !== product.id)
     .slice(0, 3);
 
+  const bundleProducts = [product, ...[
+    ...relatedProducts,
+    ...products.filter((item) => item.id !== product.id && !relatedProducts.some((related) => related.id === item.id)),
+  ].slice(0, 2)];
+
   return (
     <dialog
       ref={dialogRef}
@@ -51,6 +58,9 @@ export default function ProductDetailsModal({
         product={product}
         titleRef={titleRef}
         relatedProducts={relatedProducts}
+        bundleProducts={bundleProducts}
+        cart={cart}
+        onAddToCart={onAddToCart}
         authUser={authUser}
         isSaving={isSaving}
         setIsSaving={setIsSaving}
@@ -66,14 +76,23 @@ function ProductDetails({
   product,
   titleRef,
   relatedProducts,
+  bundleProducts,
   authUser,
   isSaving,
   setIsSaving,
   onClose,
   onSelectProduct,
   onReviewSaved,
+  cart,
+  onAddToCart,
 }) {
   const [lightboxProduct, setLightboxProduct] = useState(null);
+  const [excludedBundleIds, setExcludedBundleIds] = useState([]);
+  const [bundleMessage, setBundleMessage] = useState('');
+  const isAvailable = (item) => (cart.find((entry) => entry.id === item.id)?.quantity ?? 0) < item.available_stock;
+  const selectedBundle = bundleProducts.filter((item) => isAvailable(item) && !excludedBundleIds.includes(item.id));
+  const bundleTotal = selectedBundle.reduce((total, item) => total + Math.round(item.price * 100), 0) / 100;
+
   const [reviews, setReviews] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -280,6 +299,45 @@ function ProductDetails({
           )}
         </section>
       </div>
+      {bundleProducts.length > 1 && (
+        <section aria-labelledby="bundle-title" className="border-t border-warm bg-cream px-5 py-5 sm:px-7">
+          <h3 id="bundle-title" className="font-serif text-xl font-bold">Frequently Bought Together</h3>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-3">
+            {bundleProducts.map((item) => {
+              const available = isAvailable(item);
+              return (
+                <li key={item.id}>
+                  <label className="flex h-full items-start gap-2 rounded-lg border border-warm bg-white p-3 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={available && !excludedBundleIds.includes(item.id)}
+                      disabled={!available}
+                      onChange={(event) => {
+                        const included = event.target.checked;
+                        setBundleMessage('');
+                        setExcludedBundleIds((ids) => included ? ids.filter((id) => id !== item.id) : [...ids, item.id]);
+                      }}
+                      className="mt-1 accent-forest"
+                    />
+                    <span className="min-w-0 break-words">
+                      <span className="block font-semibold">{item.name}</span>
+                      <span className="block text-stone-600">{available ? formatRupees(item.price) : 'No more available'}</span>
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <p className="text-sm font-bold">Selected total {formatRupees(bundleTotal)}</p>
+            <button type="button" disabled={!selectedBundle.length} onClick={() => {
+              selectedBundle.forEach(onAddToCart);
+              setBundleMessage(`Added ${selectedBundle.length} ${selectedBundle.length === 1 ? 'item' : 'items'} to your cart.`);
+            }} className="rounded-lg bg-forest px-4 py-2 text-sm font-semibold text-white hover:bg-forest-hover disabled:opacity-50">Add Selected to Cart</button>
+            <p role="status" className="text-sm font-medium text-forest">{bundleMessage}</p>
+          </div>
+        </section>
+      )}
       {relatedProducts.length > 0 && (
         <section aria-labelledby="related-products-title" className="border-t border-warm px-5 py-5 sm:px-7">
           <h3 id="related-products-title" className="text-lg font-bold text-ink">You May Also Like</h3>

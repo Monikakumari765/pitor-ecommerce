@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, ShoppingBag, User, LayoutDashboard, LogOut, Package } from 'lucide-react';
+import { Search, ShoppingBag, User, LayoutDashboard, LogOut, Package, MapPin, Zap } from 'lucide-react';
 
 export default function Navbar({
   cartCount = 0,
@@ -8,17 +8,27 @@ export default function Navbar({
   onSearchSubmit,
   authUser,
   onLogout,
+  deliveryZone,
+  onChooseLocation,
+  onOpenCart,
 }) {
   const navigate = useNavigate();
 
   return (
     <header className="store-header sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 store-header-inner">
-        {/* Brand Logo */}
-        <Link to="/" className="store-brand">
-          <span className="store-brand-mark">P</span>
-          <span className="text-ink">pitor.</span>
-        </Link>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+          <Link to="/" className="store-brand">
+            <span className="store-brand-mark">P</span>
+            <span className="text-ink">pitor.</span>
+          </Link>
+          <button type="button" onClick={onChooseLocation} aria-haspopup="dialog" className="flex min-w-0 items-center gap-1.5 rounded-full border border-warm bg-cream px-2.5 py-1.5 text-left text-xs font-semibold text-forest hover:bg-blue-50">
+            {deliveryZone?.express_available ? <Zap aria-hidden="true" className="size-3 shrink-0 text-gold" /> : <MapPin aria-hidden="true" className="size-3 shrink-0" />}
+            <span>{deliveryZone?.express_available
+              ? `${deliveryZone.eta_minutes} mins · ${deliveryZone.city} ${deliveryZone.pincode}`
+              : deliveryZone ? `Standard · ${deliveryZone.pincode}` : 'Check delivery'}</span>
+          </button>
+        </div>
 
         {/* Search Input */}
         <form
@@ -53,15 +63,15 @@ export default function Navbar({
             <LayoutDashboard className="w-4 h-4" />
             <span>Admin</span>
           </Link>}
-          <Link to="/cart" aria-label={`Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`} className="relative flex items-center gap-1.5 hover:text-forest">
+          <button type="button" onClick={onOpenCart} aria-haspopup="dialog" aria-label={`Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`} className="relative flex items-center gap-1.5 hover:text-forest">
             <ShoppingBag className="w-5 h-5" />
-            <span>Cart</span>
+            <span className="hidden sm:inline">Cart</span>
             {cartCount > 0 && (
               <span className="store-cart-count">
                 {cartCount}
               </span>
             )}
-          </Link>
+          </button>
           {authUser ? (
             <div className="contents">
               <Link to="/orders" aria-label="My orders" className="flex items-center gap-1.5 hover:text-forest">

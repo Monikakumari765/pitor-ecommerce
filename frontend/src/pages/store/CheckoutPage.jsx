@@ -8,6 +8,8 @@ import {
   createOrder,
   createRazorpayOrder,
   createReservation,
+  fetchAddresses,
+  saveAddress,
   validateCoupon,
   verifyRazorpayPayment,
 } from '../../services/api';
@@ -41,16 +43,93 @@ function loadRazorpayCheckout() {
 
 export default function CheckoutPage({
   cart = [],
+  authUser,
   clearCart,
   refreshData,
 }) {
   const [shippingAddress, setShippingAddress] = useState({
-    fullName: '',
-    email: '',
+    fullName: authUser?.name ?? '',
+    email: authUser?.email ?? '',
+    phone: '',
     address: '',
     city: '',
     postalCode: '',
   });
+  const [isLoadingAddresses, setIsLoadingAddresses] = useState(Boolean(authUser));
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [addressLabel, setAddressLabel] = useState('Home');
+  const [defaultAddress, setDefaultAddress] = useState(false);
+  const [isSavingAddress, setIsSavingAddress] = useState(false);
+  const [addressError, setAddressError] = useState('');
+  const [addressNotice, setAddressNotice] = useState('');
+
+  useEffect(() => {
+    if (!authUser) return;
+    const controller = new AbortController();
+    fetchAddresses(controller.signal).then((addresses) => {
+      if (!controller.signal.aborted) setSavedAddresses(addresses ?? []);
+    }).catch(() => {
+      if (!controller.signal.aborted) setAddressError('Could not load saved addresses.');
+    }).finally(() => {
+      if (!controller.signal.aborted) setIsLoadingAddresses(false);
+    });
+    return () => controller.abort();
+  }, [authUser]);
+
+  function pickAddress(id) {
+    setSelectedAddressId(id);
+    setAddressError('');
+    setAddressNotice('');
+    const address = savedAddresses.find((item) => String(item.id) === id);
+    setShippingAddress((current) => ({
+      ...current,
+      fullName: address?.full_name ?? authUser?.name ?? '',
+      phone: address?.phone ?? '',
+      address: address?.address_line ?? '',
+      city: address?.city ?? '',
+      postalCode: address?.pincode ?? '',
+    }));
+  }
+
+  function changeShippingAddress(event) {
+    if (event.target.name !== 'email') {
+      setSelectedAddressId('');
+      setAddressNotice('');
+    }
+    const { name, value } = event.target;
+    setShippingAddress((current) => ({ ...current, [name]: value }));
+  }
+
+  async function saveShippingAddress() {
+    if (isLoadingAddresses || isSavingAddress) return;
+    setIsSavingAddress(true);
+    setAddressError('');
+    setAddressNotice('');
+    try {
+      const address = await saveAddress({
+        label: addressLabel,
+        full_name: shippingAddress.fullName,
+        phone: shippingAddress.phone,
+        address_line: shippingAddress.address,
+        city: shippingAddress.city,
+        pincode: shippingAddress.postalCode,
+        is_default: defaultAddress,
+      });
+      setSavedAddresses((current) => [
+        address,
+        ...current.map((item) => address.is_default ? { ...item, is_default: false } : item),
+      ].sort((first, second) => Number(second.is_default) - Number(first.is_default) || second.id - first.id));
+      setSelectedAddressId(String(address.id));
+      setDefaultAddress(false);
+      setAddressNotice('Address saved.');
+    } catch (error) {
+      setAddressError(error.response?.data?.error || 'Could not save your address.');
+    } finally {
+      setIsSavingAddress(false);
+    }
+  }
+
   const [paymentOrder, setPaymentOrder] = useState(null);
   const [razorpayOrder, setRazorpayOrder] = useState(null);
   const [isMockCheckoutOpen, setIsMockCheckoutOpen] = useState(false);
@@ -102,11 +181,6 @@ export default function CheckoutPage({
     setPromoCode('');
     setCouponQuote(null);
     setPromoError('');
-  };
-
-  const handleChange = (event, setter) => {
-    const { name, value } = event.target;
-    setter((current) => ({ ...current, [name]: value }));
   };
 
   const reserveCartStock = useCallback(async () => {
@@ -602,28 +676,65 @@ export default function CheckoutPage({
 
           <section className="rounded-xl border border-warm bg-white p-5 sm:p-6">
             <h2 className="font-serif text-lg font-bold text-ink">Shipping address</h2>
-            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {authUser && savedAddresses.length > 0 && (
+              <label className="mt-4 block text-sm font-medium text-gray-700">
+                Saved addresses
+                <select value={selectedAddressId} disabled={isSavingAddress} onChange={(event) => pickAddress(event.target.value)} className={`${inputClassName} mt-1.5`}>
+                  <option value="">Enter a new address</option>
+                  {savedAddresses.map((address) => (
+                    <option key={address.id} value={address.id}>
+                      {address.label}{address.is_default ? ' (default)' : ''} · {address.address_line}, {address.city} {address.pincode}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <fieldset disabled={isSavingAddress} className="mt-5 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="text-sm font-medium text-gray-700">
                 Full Name
-                <input required autoComplete="name" name="fullName" value={shippingAddress.fullName} onChange={(event) => handleChange(event, setShippingAddress)} className={`${inputClassName} mt-1.5`} />
+                <input required autoComplete="name" name="fullName" value={shippingAddress.fullName} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
               </label>
               <label className="text-sm font-medium text-gray-700">
                 Email
-                <input required type="email" autoComplete="email" name="email" value={shippingAddress.email} onChange={(event) => handleChange(event, setShippingAddress)} className={`${inputClassName} mt-1.5`} />
+                <input required type="email" autoComplete="email" name="email" value={shippingAddress.email} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
               </label>
               <label className="text-sm font-medium text-gray-700 sm:col-span-2">
                 Address
-                <input required autoComplete="street-address" name="address" value={shippingAddress.address} onChange={(event) => handleChange(event, setShippingAddress)} className={`${inputClassName} mt-1.5`} />
+                <input required autoComplete="street-address" name="address" value={shippingAddress.address} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
               </label>
               <label className="text-sm font-medium text-gray-700">
                 City
-                <input required autoComplete="address-level2" name="city" value={shippingAddress.city} onChange={(event) => handleChange(event, setShippingAddress)} className={`${inputClassName} mt-1.5`} />
+                <input required autoComplete="address-level2" name="city" value={shippingAddress.city} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
               </label>
               <label className="text-sm font-medium text-gray-700">
                 Postal Code
-                <input required autoComplete="postal-code" name="postalCode" value={shippingAddress.postalCode} onChange={(event) => handleChange(event, setShippingAddress)} className={`${inputClassName} mt-1.5`} />
+                <input required autoComplete="postal-code" name="postalCode" value={shippingAddress.postalCode} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
               </label>
-            </div>
+              {authUser && (
+                <label className="text-sm font-medium text-gray-700">
+                  Phone <span className="font-normal text-stone-600">(for saved addresses)</span>
+                  <input type="tel" autoComplete="tel" maxLength={20} name="phone" value={shippingAddress.phone} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
+                </label>
+              )}
+            </fieldset>
+            {authUser && !selectedAddressId && (
+              <div className="mt-4 flex flex-wrap items-end gap-3">
+                <label className="text-sm font-medium text-gray-700">Address label
+                  <select value={addressLabel} disabled={isSavingAddress} onChange={(event) => setAddressLabel(event.target.value)} className={`${inputClassName} mt-1.5`}>
+                    <option>Home</option><option>Work</option><option>Other</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 py-2 text-sm">
+                  <input type="checkbox" checked={defaultAddress} disabled={isSavingAddress} onChange={(event) => setDefaultAddress(event.target.checked)} className="accent-forest" />
+                  Make default
+                </label>
+                <button type="button" disabled={isLoadingAddresses || isSavingAddress} onClick={saveShippingAddress} className="rounded-lg border border-forest px-3 py-2 text-sm font-semibold text-forest hover:bg-blue-50 disabled:opacity-60">
+                  {isSavingAddress ? 'Saving…' : 'Save address'}
+                </button>
+              </div>
+            )}
+            {addressError && <p role="alert" className="mt-3 text-sm text-red-700">{addressError}</p>}
+            {addressNotice && <p role="status" className="mt-3 text-sm font-medium text-forest">{addressNotice}</p>}
           </section>
         </div>
 

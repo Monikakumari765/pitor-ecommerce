@@ -254,8 +254,26 @@
   .store-actions button { min-height: 2rem; }
 
   .store-actions a > span:not(.store-cart-count),
-  .store-actions button > span { display: none; }
+  .store-actions button > span:not(.store-cart-count) { display: none; }
 
   .store-hero { grid-template-columns: 1fr; }
   .store-hero-art img { object-position: center 54%; }
+}
+
+.quick-cart-panel {
+  animation: quick-cart-enter .24s ease-out;
+}
+
+@keyframes quick-cart-enter {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-cart-panel { animation: none; }
+}
+
+@keyframes quick-commerce-fade {
+  from { opacity: .55; }
+  to { opacity: 1; }
 }

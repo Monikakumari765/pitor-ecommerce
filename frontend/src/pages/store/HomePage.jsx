@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowDownRight, Heart, ShoppingBag, Grid2X2, Headphones, Shirt, Lamp, Sparkles, Dumbbell, BookOpen } from 'lucide-react';
 import ImageLightboxModal from '../../components/ImageLightboxModal';
+import QuantityStepper from '../../components/QuantityStepper';
+import ProductImage from '../../components/ProductImage';
 import ProductImageButton from '../../components/ProductImageButton';
 import { fetchProducts, fetchWishlist, toggleWishlist } from '../../services/api';
 import { formatRupees } from '../../utils/currency';
@@ -22,6 +24,7 @@ export default function HomePage({
   searchQuery = '',
   submittedSearchQuery = null,
   addToCart,
+  updateQuantity,
   products = [],
   isLoading = false,
   refreshProducts,
@@ -29,6 +32,25 @@ export default function HomePage({
   cart = [],
 }) {
   const navigate = useNavigate();
+  const [recentIds, setRecentIds] = useState(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem('pitor_recent_products') || '[]');
+      return Array.isArray(stored) ? stored.slice(0, 8) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('pitor_recent_products', JSON.stringify(recentIds)); } catch { /* Keep in-memory history. */ }
+  }, [recentIds]);
+
+  function viewProduct(product, show = setDetailsProduct) {
+    setRecentIds((ids) => [product.id, ...ids.filter((id) => id !== product.id)].slice(0, 8));
+    show(product);
+  }
+
+  const recentProducts = recentIds.map((id) => products.find((product) => product.id === id)).filter(Boolean);
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [filterAttempt, setFilterAttempt] = useState(0);
   const [selectedSort, setSelectedSort] = useState('');
@@ -254,7 +276,7 @@ export default function HomePage({
               >
                 <ProductImageButton
                   product={product}
-                  onEnlarge={setLightboxProduct}
+                  onEnlarge={(item) => viewProduct(item, setLightboxProduct)}
                   className="store-card-image"
                   imageClassName="aspect-square w-full"
                   showLabel
@@ -275,7 +297,7 @@ export default function HomePage({
                   <h3 className="mt-1 font-semibold text-ink">
                     <button
                       type="button"
-                      onClick={() => setDetailsProduct(product)}
+                      onClick={() => viewProduct(product)}
                       className="text-left hover:text-forest-hover hover:underline"
                     >
                       {product.name}
@@ -283,7 +305,7 @@ export default function HomePage({
                   </h3>
                   <button
                     type="button"
-                    onClick={() => setDetailsProduct(product)}
+                    onClick={() => viewProduct(product)}
                     className="mt-1 self-start text-left text-sm font-medium text-gray-600 hover:text-forest-hover hover:underline"
                     aria-label={product.review_count > 0
                       ? `Read reviews for ${product.name}, rated ${Number(product.avg_rating).toFixed(1)} out of 5 from ${product.review_count} reviews`
@@ -306,15 +328,16 @@ export default function HomePage({
                         {stock > 0 ? `${stock} in stock` : 'Out of stock'}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => addToCart(product)}
-                      disabled={quantity >= stock}
-                      className="store-add"
-                    >
-                      <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      {stock === 0 ? 'Sold out' : quantity >= stock ? `${quantity} in cart` : quantity ? `Add more (${quantity})` : 'Add to cart'}
-                    </button>
+                    <div className="mt-2 grid min-h-10 animate-[quick-commerce-fade_.18s_ease-out] motion-reduce:animate-none" key={quantity > 0 ? 'stepper' : 'add'}>
+                      {quantity > 0 ? (
+                        <QuantityStepper name={product.name} quantity={quantity} stock={stock} onChange={(next) => updateQuantity(product.id, next)} />
+                      ) : (
+                        <button type="button" onClick={() => addToCart(product)} disabled={stock <= 0} className="store-add !mt-0">
+                          <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          {stock <= 0 ? 'Sold out' : 'Add to cart'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </article>
@@ -334,6 +357,23 @@ export default function HomePage({
         </div>
       )}
       </section>
+      {!searchFilter && !showWishlist && recentProducts.length > 0 && (
+        <section className="mt-10" aria-labelledby="recent-title">
+          <h2 id="recent-title" className="font-serif text-2xl font-bold">Recently Viewed</h2>
+          <p className="mt-1 text-sm text-stone-600">Pick up where you left off</p>
+          <ul className="mt-4 flex snap-x gap-3 overflow-x-auto px-1 py-1">
+            {recentProducts.map((product) => (
+              <li key={product.id} className="w-40 shrink-0 snap-start sm:w-48">
+                <button type="button" onClick={() => viewProduct(product)} className="block h-full w-full rounded-xl border border-warm bg-white p-2 text-left hover:border-forest">
+                  <ProductImage src={product.image_url} className="aspect-[4/3] rounded-lg" />
+                  <span className="mt-2 block break-words text-sm font-semibold">{product.name}</span>
+                  <span className="mt-1 block text-xs text-stone-600">{formatRupees(product.price)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {lightboxProduct && (
         <ImageLightboxModal
           imageUrl={lightboxProduct.image_url}
@@ -347,7 +387,9 @@ export default function HomePage({
           products={products.length > 0 ? products : filteredProducts}
           authUser={authUser}
           onClose={() => setDetailsProduct(null)}
-          onSelectProduct={setDetailsProduct}
+          onSelectProduct={viewProduct}
+          cart={cart}
+          onAddToCart={addToCart}
           onReviewSaved={refreshProducts}
         />
       )}

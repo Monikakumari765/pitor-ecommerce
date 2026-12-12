@@ -92,6 +92,7 @@ func run() error {
 	eventBroker := services.NewEventBroker()
 	handlers.NewAPIHandlers(pool, eventBroker).RegisterRoutes(router)
 	handlers.NewSocialHandlers(pool).RegisterRoutes(router)
+	handlers.NewDeliveryHandlers(pool).RegisterRoutes(router)
 	handlers.NewCouponHandlers(pool).RegisterRoutes(router)
 	webhookHandlers := handlers.NewWebhookHandlers(pool, os.Getenv("WEBHOOK_SECRET"), eventBroker)
 	webhookHandlers.RegisterRoutes(router)
