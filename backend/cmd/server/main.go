@@ -173,7 +173,14 @@ func allowedOrigins() []string {
 		}
 	}
 	if len(allowed) == 0 {
-		return []string{"http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000"}
+		allowed = []string{"http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000"}
+	}
+	if os.Getenv("RENDER_EXTERNAL_HOSTNAME") == "pitor-ecommerce.onrender.com" {
+		// Vercel forwards the browser's Origin on storefront write requests.
+		allowed = append(allowed,
+			"https://frontend-ropi.vercel.app",
+			"https://frontend-ropi-git-main-monika-kumari-s-projects1.vercel.app",
+		)
 	}
 	return allowed
 }
