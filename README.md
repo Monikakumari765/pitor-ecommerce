@@ -2,30 +2,55 @@
 
 Pitor is a full-stack storefront and order management system built with React, a Go/Gin API, and PostgreSQL. Its order service keeps inventory changes and order records in the same database transaction, so concurrent checkouts cannot sell stock that is no longer available.
 
+## Try the Demo
+
+With [Docker Compose](#quick-start-with-docker-compose), open the [storefront and admin dashboard](http://localhost:3000) or check [API health](http://localhost:8080/health). Sign in as `admin@pitor.com` with `admin123` to explore the local admin dashboard.
+
+The demo catalog contains 21 products, labeled sample reviews, and two seeded promo codes. Coupon usage limits and expiration still apply.
+
+| Code | Discount | Minimum subtotal |
+| --- | --- | --- |
+| `PITOR10` | 10% off | ₹500 |
+| `WELCOME200` | ₹200 off | ₹1,000 |
+
+For a hosted demo, follow the [Render and Vercel setup](#render--vercel).
+
 ## System Architecture Diagram
 
 ```mermaid
 flowchart LR
     Customer[Customer / Admin] --> UI[React + Vite]
     UI -->|REST + Idempotency-Key| API[Go API · Gin]
-    API -->|pgx transactions| DB[(PostgreSQL)]
-    DB --- Locks[SELECT ... FOR UPDATE row locks]
-    DB --- ACID[ACID order + inventory + audit transaction]
+    API -->|Admin SSE events| UI
+    API -->|pgx transactions and row locks| DB[(PostgreSQL)]
+    Reaper[Reservation reaper] -->|Restore expired stock| DB
+    API -->|Create order and confirm capture| Razorpay[Razorpay]
 ```
 
 The browser app is served by Vite during development. The Go API serves `/api` routes, and PostgreSQL stores catalog, inventory, orders, and audit history.
+
+## Tech Stack
+
+| Layer | Technologies |
+| --- | --- |
+| Backend | Go 1.23+, Gin, pgx/v5, JWT, `golang.org/x/time/rate`, go-pdf/fpdf |
+| Database | PostgreSQL 16 in Docker Compose, with row locks, transactions, constraints, and audit indexes |
+| Frontend | React 19, Vite, Tailwind CSS, React Router, Axios, Recharts, and Lucide |
+| Infrastructure | Multi-stage Dockerfiles, Docker Compose, Nginx, Render, and Vercel |
 
 ## Core Engineering Guarantees
 
 - **Pessimistic row-level locking:** checkout reads each inventory row with `SELECT ... FOR UPDATE`. Competing transactions wait for the lock, then check the latest stock value before deducting it. This prevents race conditions and overselling.
 - **Header-based idempotency:** `POST /api/orders` requires an `Idempotency-Key` header. A PostgreSQL advisory transaction lock serializes simultaneous requests with the same key, and the unique order key ensures retries return the original order without another stock deduction.
 - **TTL inventory reservations:** checkout reserves inventory for ten minutes. A Go background reaper goroutine runs every 30 seconds, claims expired `ACTIVE` rows with `FOR UPDATE SKIP LOCKED`, and atomically restores stock and records the expiry audit event. Order creation confirms an active reservation without deducting available stock a second time.
+- **Atomic promo code redemption:** checkout locks the coupon row, validates its eligibility and usage limit, and increments its use count in the same transaction as order creation.
 - **Razorpay checkout with mock/live modes:** checkout creates a `PENDING` order, then creates a Razorpay order in mock mode or through Razorpay's Orders API in live mode. Mock checkout provides UPI/QR, card, and netbanking paths with signed payment verification; adding non-placeholder Razorpay keys automatically selects live mode.
 - **Asynchronous HMAC-SHA256 payment webhooks:** `POST /api/webhooks/payment` verifies the raw request body with HMAC-SHA256 and constant-time signature comparison before processing `payment.succeeded` or `payment.failed`. Processed event IDs make provider retries idempotent.
 - **Order lifecycle state machine:** normal progression is `PENDING` → `PAID` → `PACKED` → `SHIPPED` → `DELIVERED`. A failed payment cancels a pending order and restores stock atomically; `CANCELLED` is terminal.
 - **Real-time admin Server-Sent Events:** `GET /api/admin/stream` streams order, order-status, and low-stock events to authenticated admin clients. Low-stock alerts are published when available inventory falls below five units.
 - **Append-only inventory audit ledger:** order deductions, reservations, expirations, restocks, payment confirmations, and inventory restorations write rows to `inventory_audit_logs` in the same transaction as the corresponding change. Application APIs provide no update or delete operation for audit entries.
 - **Customer self-service cancellation:** `POST /api/orders/{id}/cancel` lets the authenticated owner cancel a `PENDING` or `PAID` order. The order transition, stock restoration, and `CUSTOMER_CANCELLED` audit entries commit atomically; later fulfillment states cannot be cancelled by the customer.
+- **Itemized PDF invoices:** customers can download invoices from their order history with line items, discounts, and an included GST breakdown.
 - **ACID boundaries:** an order, its items, stock deductions, and deduction audit rows commit together. A failure before commit rolls back the complete checkout.
 - **JWT authentication and role checks:** account registration and login return signed bearer tokens. Inventory restocking and order status changes require a valid `ADMIN` token; product browsing and guest checkout remain public.
 
@@ -33,9 +58,11 @@ The migration seeds a demo administrator: `admin@pitor.com` / `admin123`. Use it
 
 ## Quick Start with Docker Compose
 
-From the repository root, build and start PostgreSQL, the Go API, and the React frontend:
+Clone the repository and start PostgreSQL, the Go API, and the React frontend.
 
 ```sh
+git clone https://github.com/Monikakumari765/pitor-ecommerce.git
+cd pitor-ecommerce
 docker compose up --build
 ```
 
@@ -59,7 +86,7 @@ The repository includes a Render Blueprint in [`render.yaml`](render.yaml). Rend
    Replace `<backend-host>` with the Render hostname, without a trailing slash before `/api`, then deploy the frontend. The API client uses this build-time value for all API requests; `frontend/vercel.json` rewrites client-side page routes to the React app.
 
 5. Copy the Vercel production domain (for example, `https://pitor-store.vercel.app`) and replace the `ALLOWED_ORIGINS` placeholder in `render.yaml` with that exact origin. If the Blueprint is already deployed, update `ALLOWED_ORIGINS` in the Render service's environment settings and redeploy the backend. Separate multiple origins with commas; do not include a trailing slash.
-6. Open the Vercel URL and sign in with the seeded local-demo administrator credentials `admin@pitor.com` / `admin123`. Replace those credentials before using the deployment with real users.
+6. Replace the seeded administrator credentials before making the storefront available to real users. Then open the Vercel URL and sign in with the updated account.
 
 ### Alternative: Neon + Railway
 
@@ -69,7 +96,7 @@ The repository includes a Render Blueprint in [`render.yaml`](render.yaml). Rend
 
 ## Local Setup
 
-Requirements: Go 1.23+, Node.js with npm, and PostgreSQL.
+Use Go 1.23+, Node.js 20.19+ on the 20.x line or 22.12+, npm, and PostgreSQL.
 
 1. Create the local database:
 
@@ -99,7 +126,7 @@ Requirements: Go 1.23+, Node.js with npm, and PostgreSQL.
    npm run dev
    ```
 
-   Open the local URL printed by Vite (typically `http://localhost:5173`). Set `VITE_API_URL` to the Go API base URL (typically `http://localhost:8080/api`); if unset, the frontend uses the same-origin `/api` path.
+   Open the local URL printed by Vite, typically `http://localhost:5173`. Set `VITE_API_URL` to the Go API base URL if it differs from the default `http://localhost:8080/api`. Docker Compose builds the frontend with `/api` so Nginx can forward requests on the same origin.
 
 ## Stress and Integration Tests
 
@@ -114,18 +141,24 @@ go test -v ./internal/services/...
 
 ## REST API Reference
 
-All routes are prefixed with `/api`. Request and response bodies use JSON.
+The health check is `GET /health`. It returns a JSON status and checks the PostgreSQL connection. Routes in the table use the `/api` prefix. Most request and response bodies use JSON.
 
 | Method | Path | Purpose | Request details | Success |
 | --- | --- | --- | --- | --- |
 | `POST` | `/auth/register` | Create a customer account | `{"name":"Avery Customer","email":"avery@example.com","password":"example-password"}` | `201` token and user |
 | `POST` | `/auth/login` | Sign in | `{"email":"avery@example.com","password":"example-password"}` | `200` token and user |
 | `GET` | `/products` | List/filter products, inventory, and ratings | Optional `search`, `category`, `in_stock=true`, and `sort=price_asc\|price_desc\|stock_asc\|top_rated` query parameters | `200` filtered product array |
+| `GET` | `/products/{id}/reviews` | List product reviews | Public | `200` review array |
+| `POST` | `/products/{id}/reviews` | Write or update a verified-buyer review | Requires a bearer token and a qualifying purchase; `{"rating":5,"comment":"Works well"}` | `200` saved review |
+| `GET` | `/wishlist` | List saved products | Requires a bearer token | `200` product array |
+| `POST` | `/wishlist/{productId}/toggle` | Save or remove a product | Requires a bearer token | `200` product ID and wishlist state |
 | `POST` | `/reservations` | Hold cart inventory for ten minutes | `{"customer_email":"avery@example.com","items":[{"product_id":1,"quantity":1}]}` | `201` reservation ID(s) and expiration |
+| `POST` | `/coupons/validate` | Check coupon eligibility and calculate a discount | `{"code":"PITOR10","subtotal":600}` | `200` coupon quote |
 | `POST` | `/inventory/{productId}/restock` | Add available stock | Requires an `ADMIN` bearer token; `{"quantity": 10}` | `200` updated inventory |
 | `GET` | `/orders` | List orders with their items | No body | `200` order array |
 | `POST` | `/orders` | Create an order | Requires `Idempotency-Key` (1–100 chars); body shown below | `201` new order; `200` replay |
 | `GET` | `/my-orders` | List orders for the authenticated account email | Requires a bearer token | `200` order array with product name, SKU, and image |
+| `GET` | `/orders/{id}/invoice` | Download an itemized invoice | Requires a bearer token for the order owner or an admin | `200` PDF attachment |
 | `POST` | `/orders/{id}/cancel` | Cancel the authenticated customer's order | Requires a bearer token; only `PENDING` and `PAID` orders can be cancelled | `200` cancelled order; inventory is restored |
 | `POST` | `/orders/{id}/simulate-payment` | Simulate a legacy payment outcome in mock mode | `{"event_type":"payment.succeeded"}` or `{"event_type":"payment.failed"}` | `200` payment event result and order status |
 | `POST` | `/payments/razorpay/create-order` | Create or reuse a Razorpay payment order for a pending Pitor order | `{"order_id":123}` and the same `Idempotency-Key` header used to create the Pitor order | `200` Razorpay order ID, amount in paise, key ID, and mode |

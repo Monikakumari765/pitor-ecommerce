@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, Truck, ShieldCheck, RotateCcw } from 'lucide-react';
+import { ArrowDownRight, Heart, ShoppingBag, Grid2X2, Headphones, Shirt, Lamp, Sparkles, Dumbbell, BookOpen } from 'lucide-react';
 import ImageLightboxModal from '../../components/ImageLightboxModal';
 import ProductImageButton from '../../components/ProductImageButton';
 import { fetchProducts, fetchWishlist, toggleWishlist } from '../../services/api';
@@ -8,13 +8,13 @@ import { formatRupees } from '../../utils/currency';
 import ProductDetailsModal from './ProductDetailsModal';
 
 const CATEGORIES = [
-  'All Categories',
-  'Electronics',
-  'Fashion',
-  'Home & Living',
-  'Beauty & Personal Care',
-  'Sports & Outdoors',
-  'Books & Workspace',
+  ['All Categories', 'All products', Grid2X2],
+  ['Electronics', 'Electronics', Headphones],
+  ['Fashion', 'Fashion', Shirt],
+  ['Home & Living', 'Home & Living', Lamp],
+  ['Beauty & Personal Care', 'Beauty & Care', Sparkles],
+  ['Sports & Outdoors', 'Sports & Outdoors', Dumbbell],
+  ['Books & Workspace', 'Books & Workspace', BookOpen],
 ];
 
 export default function HomePage({
@@ -25,9 +25,12 @@ export default function HomePage({
   products = [],
   isLoading = false,
   refreshProducts,
+  clearSearch,
+  cart = [],
 }) {
   const navigate = useNavigate();
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
+  const [filterAttempt, setFilterAttempt] = useState(0);
   const [selectedSort, setSelectedSort] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
   const [filteredProducts, setFilteredProducts] = useState([]);
@@ -45,7 +48,7 @@ export default function HomePage({
     (searchQuery === submittedSearchQuery ? searchQuery : debouncedSearchQuery).trim();
   const activeCategory = searchFilter ? 'All Categories' : selectedCategory;
   const categoryFilter = activeCategory === 'All Categories' ? '' : activeCategory;
-  const filtersKey = JSON.stringify([searchFilter, categoryFilter, selectedSort]);
+  const filtersKey = JSON.stringify([searchFilter, categoryFilter, selectedSort, filterAttempt]);
   const isFiltering = loadedFiltersKey !== filtersKey || loadedProductsSource !== products;
   const visibleProducts = showWishlist
     ? filteredProducts.filter((product) => wishlistIds?.has(product.id))
@@ -130,200 +133,207 @@ export default function HomePage({
     };
   }, [categoryFilter, filtersKey, products, searchFilter, selectedSort]);
 
-  const trustBadges = [
-    { icon: Truck, title: 'Free Shipping', text: 'On orders over ₹50' },
-    { icon: ShieldCheck, title: 'Secure Payments', text: '100% protected checkout' },
-    { icon: RotateCcw, title: 'Easy Returns', text: '30-day return policy' },
-  ];
+  function browseCategory(category) {
+    clearSearch();
+    setDebouncedSearchQuery('');
+    setSelectedCategory(category);
+    setShowWishlist(false);
+  }
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        <aside>
-          <h2 className="text-lg font-bold text-gray-900 mb-4">Browse Categories</h2>
-          <div className="bg-white border border-gray-200 rounded-xl p-2">
-            {CATEGORIES.map((category) => (
-              <button
-                key={category}
-                type="button"
-                onClick={() => setSelectedCategory(category)}
-                className={`w-full text-left px-4 py-2.5 rounded-lg text-sm transition ${
-                  activeCategory === category
-                    ? 'bg-blue-50 text-blue-700 font-semibold'
-                    : 'text-gray-700 hover:bg-gray-50'
-                }`}
-              >
-                {category}
-              </button>
-            ))}
+    <main className="storefront mx-auto max-w-7xl px-4 pb-16 pt-5 sm:px-6 lg:px-8">
+      {!searchFilter && (
+        <section className="store-hero" aria-labelledby="hero-title">
+          <div className="store-hero-copy">
+            <h1 id="hero-title">Everyday finds.<br /><em>Better living.</em></h1>
+            <p>Discover essentials for your home, wardrobe, and everything in between.</p>
+            <a href="#catalog">
+              Explore the shop <ArrowDownRight className="h-5 w-5" aria-hidden="true" />
+            </a>
           </div>
-        </aside>
-
-        <section className="lg:col-span-3 space-y-6">
-          <div className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-2xl px-8 py-12">
-            <p className="text-sm font-bold tracking-widest">WELCOME TO PITOR</p>
-            <h1 className="text-3xl sm:text-4xl font-bold mt-2">Discover. Shop. Enjoy.</h1>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {trustBadges.map(({ icon: Icon, title, text }) => (
-              <div key={title} className="bg-white border border-gray-200 rounded-xl p-4 flex items-center gap-3">
-                <div className="bg-blue-50 text-blue-600 p-2.5 rounded-lg">
-                  <Icon className="w-5 h-5" />
-                </div>
-                <div>
-                  <p className="font-semibold text-gray-900 text-sm">{title}</p>
-                  <p className="text-xs text-gray-500">{text}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-2xl font-bold text-gray-900">{showWishlist ? 'Your Wishlist' : 'Best Sellers'}</h2>
-                {authUser && (
-                  <button
-                    type="button"
-                    aria-pressed={showWishlist}
-                    onClick={() => setShowWishlist((show) => !show)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 aria-pressed:border-rose-200 aria-pressed:bg-rose-50 aria-pressed:text-rose-700"
-                  >
-                    <Heart className="h-4 w-4" aria-hidden="true" />
-                    Wishlist{wishlistIds ? ` (${wishlistIds.size})` : ''}
-                  </button>
-                )}
-              </div>
-              <label className="text-sm font-medium text-gray-600">
-                Sort by
-                <select
-                  value={selectedSort}
-                  onChange={(event) => setSelectedSort(event.target.value)}
-                  className="ml-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700"
-                >
-                  <option value="">Featured</option>
-                  <option value="top_rated">Top Rated</option>
-                  <option value="price_asc">Price: Low to High</option>
-                  <option value="price_desc">Price: High to Low</option>
-                  <option value="stock_asc">Stock: Low to High</option>
-                </select>
-              </label>
-            </div>
-            {wishlistError && (
-              <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-                {wishlistError}
-                {wishlistIds === null && (
-                  <button
-                    type="button"
-                    className="ml-2 font-semibold underline"
-                    onClick={() => {
-                      setWishlistError('');
-                      setWishlistAttempt((attempt) => attempt + 1);
-                    }}
-                  >
-                    Reload wishlist
-                  </button>
-                )}
-              </p>
-            )}
-            {showWishlist && wishlistIds === null ? (
-              !wishlistError && <p className="rounded-xl border border-gray-200 p-10 text-center text-gray-500">Loading wishlist…</p>
-            ) : isLoading || isFiltering ? (
-              <div className="border border-gray-200 rounded-xl p-10 text-center text-gray-500">
-                Loading products…
-              </div>
-            ) : filterError?.key === filtersKey ? (
-              <div role="alert" className="border border-red-200 rounded-xl bg-red-50 p-10 text-center text-red-700">
-                {filterError.message}
-              </div>
-            ) : visibleProducts.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-                {visibleProducts.map((product) => {
-                  const stock = product.available_stock ?? 0;
-                  const wishlisted = wishlistIds?.has(product.id) ?? false;
-
-                  return (
-                    <article
-                      key={product.id}
-                      className="relative bg-white border border-gray-200 rounded-xl p-5"
-                    >
-                      <ProductImageButton
-                        product={product}
-                        onEnlarge={setLightboxProduct}
-                        className="w-full rounded-lg"
-                        imageClassName="aspect-[4/3] w-full"
-                        showLabel
-                      />
-                      <button
-                        type="button"
-                        aria-label={`Wishlist ${product.name}`}
-                        aria-pressed={wishlisted}
-                        aria-busy={pendingWishlistProduct === product.id}
-                        disabled={Boolean(authUser) && (!wishlistIds || pendingWishlistProduct !== null)}
-                        onClick={() => void changeWishlist(product.id)}
-                        className="absolute right-7 top-7 rounded-full border border-gray-200 bg-white p-2 text-gray-600 shadow-sm hover:text-rose-600 disabled:opacity-60 aria-pressed:border-rose-200 aria-pressed:text-rose-600"
-                      >
-                        <Heart aria-hidden="true" className={`h-5 w-5 ${wishlisted ? 'fill-current' : ''}`} />
-                      </button>
-                      <p className="text-xs text-gray-500 mt-4">{product.category}</p>
-                      <h3 className="mt-1 font-semibold text-gray-900">
-                        <button
-                          type="button"
-                          onClick={() => setDetailsProduct(product)}
-                          className="text-left hover:text-blue-700 hover:underline"
-                        >
-                          {product.name}
-                        </button>
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setDetailsProduct(product)}
-                        className="mt-1 text-sm font-medium text-gray-600 hover:text-blue-700 hover:underline"
-                        aria-label={product.review_count > 0
-                          ? `Read reviews for ${product.name}, rated ${Number(product.avg_rating).toFixed(1)} out of 5 from ${product.review_count} reviews`
-                          : `Open reviews for ${product.name}`}
-                      >
-                        <span aria-hidden="true" className="text-amber-500">★</span>{' '}
-                        {product.review_count > 0
-                          ? `${Number(product.avg_rating).toFixed(1)} (${product.review_count})`
-                          : 'No reviews yet'}
-                      </button>
-                      {product.sample_review_count > 0 && (
-                        <p className="text-xs text-gray-500">Includes sample reviews</p>
-                      )}
-                      <div className="flex items-center justify-between mt-3">
-                        <div>
-                          <p className="font-bold text-gray-900">
-                            {formatRupees(product.price)}
-                          </p>
-                          <p className={`text-xs ${stock > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                            {stock > 0 ? `${stock} in stock` : 'Out of stock'}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => addToCart(product)}
-                          disabled={stock === 0}
-                          className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {stock === 0 ? 'Sold out' : 'Add'}
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="border border-gray-200 rounded-xl p-10 text-center text-gray-500">
-                {showWishlist
-                  ? wishlistIds.size === 0 ? 'Your wishlist is empty.' : 'No wishlist items match your filters.'
-                  : 'No products match your filters.'}
-              </div>
-            )}
+          <div className="store-hero-art" aria-hidden="true">
+            <img
+              src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1000&q=85"
+              alt=""
+            />
           </div>
         </section>
+      )}
+
+      <nav className="store-categories" aria-label="Product categories">
+        {CATEGORIES.map(([category, label, Icon]) => (
+          <button
+            key={category}
+            type="button"
+            aria-pressed={!showWishlist && !searchFilter && activeCategory === category}
+            onClick={() => browseCategory(category)}
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <section id="catalog" aria-labelledby="catalog-title" className="scroll-mt-36">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 id="catalog-title" className="store-heading">
+            {showWishlist ? 'Your wishlist' : searchFilter ? `Results for “${searchFilter}”` : categoryFilter || 'Shop all products'}
+          </h2>
+          {!isLoading && !isFiltering && filterError?.key !== filtersKey && (!showWishlist || wishlistIds) && (
+            <span className="text-sm text-gray-600">{visibleProducts.length} {visibleProducts.length === 1 ? 'product' : 'products'}</span>
+          )}
+          {authUser && (
+            <button
+              type="button"
+              aria-pressed={showWishlist}
+              onClick={() => setShowWishlist((show) => !show)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 aria-pressed:border-rose-200 aria-pressed:bg-rose-50 aria-pressed:text-rose-700"
+            >
+              <Heart className="h-4 w-4" aria-hidden="true" />
+              Wishlist{wishlistIds ? ` (${wishlistIds.size})` : ''}
+            </button>
+          )}
+        </div>
+        <label className="text-sm font-medium text-gray-600">
+          Sort by
+          <select
+            value={selectedSort}
+            onChange={(event) => setSelectedSort(event.target.value)}
+            className="ml-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700"
+          >
+            <option value="">Featured</option>
+            <option value="top_rated">Top Rated</option>
+            <option value="price_asc">Price: Low to High</option>
+            <option value="price_desc">Price: High to Low</option>
+            <option value="stock_asc">Stock: Low to High</option>
+          </select>
+        </label>
       </div>
+      {wishlistError && (
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+          {wishlistError}
+          {wishlistIds === null && (
+            <button
+              type="button"
+              className="ml-2 font-semibold underline"
+              onClick={() => {
+                setWishlistError('');
+                setWishlistAttempt((attempt) => attempt + 1);
+              }}
+            >
+              Reload wishlist
+            </button>
+          )}
+        </p>
+      )}
+      {showWishlist && wishlistIds === null ? (
+        !wishlistError && <p className="rounded-xl border border-gray-200 p-10 text-center text-gray-500">Loading wishlist…</p>
+      ) : isLoading || isFiltering ? (
+        <div className="border border-gray-200 rounded-xl p-10 text-center text-gray-500">
+          Loading products…
+        </div>
+      ) : filterError?.key === filtersKey ? (
+        <div role="alert" className="border border-red-200 rounded-xl bg-red-50 p-10 text-center text-red-700">
+          {filterError.message}
+          <button type="button" className="ml-2 font-semibold underline" onClick={() => setFilterAttempt((attempt) => attempt + 1)}>
+            Retry
+          </button>
+        </div>
+      ) : visibleProducts.length > 0 ? (
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 sm:gap-5">
+          {visibleProducts.map((product) => {
+            const quantity = cart.find((item) => item.id === product.id)?.quantity ?? 0;
+            const stock = product.available_stock ?? 0;
+            const wishlisted = wishlistIds?.has(product.id) ?? false;
+
+            return (
+              <article
+                key={product.id}
+                className="store-card"
+              >
+                <ProductImageButton
+                  product={product}
+                  onEnlarge={setLightboxProduct}
+                  className="store-card-image"
+                  imageClassName="aspect-square w-full"
+                  showLabel
+                />
+                <button
+                  type="button"
+                  aria-label={`Wishlist ${product.name}`}
+                  aria-pressed={wishlisted}
+                  aria-busy={pendingWishlistProduct === product.id}
+                  disabled={Boolean(authUser) && (!wishlistIds || pendingWishlistProduct !== null)}
+                  onClick={() => void changeWishlist(product.id)}
+                  className="absolute right-2 top-2 sm:right-3 sm:top-3 rounded-full border border-gray-200 bg-white p-2 text-gray-600 shadow-sm hover:text-rose-600 disabled:opacity-60 aria-pressed:border-rose-200 aria-pressed:text-rose-600"
+                >
+                  <Heart aria-hidden="true" className={`h-5 w-5 ${wishlisted ? 'fill-current' : ''}`} />
+                </button>
+                <div className="store-card-body">
+                  <p className="text-xs text-gray-600">{product.category}</p>
+                  <h3 className="mt-1 font-semibold text-gray-900">
+                    <button
+                      type="button"
+                      onClick={() => setDetailsProduct(product)}
+                      className="text-left hover:text-blue-700 hover:underline"
+                    >
+                      {product.name}
+                    </button>
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setDetailsProduct(product)}
+                    className="mt-1 self-start text-left text-sm font-medium text-gray-600 hover:text-blue-700 hover:underline"
+                    aria-label={product.review_count > 0
+                      ? `Read reviews for ${product.name}, rated ${Number(product.avg_rating).toFixed(1)} out of 5 from ${product.review_count} reviews`
+                      : `Open reviews for ${product.name}`}
+                  >
+                    <span aria-hidden="true" className="text-amber-500">★</span>{' '}
+                    {product.review_count > 0
+                      ? `${Number(product.avg_rating).toFixed(1)} (${product.review_count})`
+                      : 'No reviews yet'}
+                  </button>
+                  {product.sample_review_count > 0 && (
+                    <p className="text-xs text-gray-500">Includes sample reviews</p>
+                  )}
+                  <div className="mt-auto pt-4">
+                    <div>
+                      <p className="font-bold text-gray-900 sm:text-lg">
+                        {formatRupees(product.price)}
+                      </p>
+                      <p className={`text-xs ${stock > 0 ? 'text-green-600' : 'text-red-600'}`}>
+                        {stock > 0 ? `${stock} in stock` : 'Out of stock'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => addToCart(product)}
+                      disabled={quantity >= stock}
+                      className="store-add"
+                    >
+                      <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {stock === 0 ? 'Sold out' : quantity >= stock ? `${quantity} in cart` : quantity ? `Add more (${quantity})` : 'Add to cart'}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="border border-gray-200 rounded-xl p-10 text-center text-gray-500">
+          {showWishlist
+            ? wishlistIds.size === 0 ? 'Your wishlist is empty.' : 'No wishlist items match your filters.'
+            : 'No products match your filters.'}
+          {(searchFilter || categoryFilter || showWishlist) && (
+            <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={() => browseCategory('All Categories')}>
+              Browse all products
+            </button>
+          )}
+        </div>
+      )}
+      </section>
       {lightboxProduct && (
         <ImageLightboxModal
           imageUrl={lightboxProduct.image_url}

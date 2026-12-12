@@ -138,6 +138,11 @@ function App() {
               searchQuery={searchQuery}
               submittedSearchQuery={submittedSearchQuery}
               addToCart={addToCart}
+              cart={cart}
+              clearSearch={() => {
+                setSearchQuery('');
+                setSubmittedSearchQuery('');
+              }}
               products={products}
               isLoading={isLoading}
               refreshProducts={refreshData}
