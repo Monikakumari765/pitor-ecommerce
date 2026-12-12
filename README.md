@@ -2,7 +2,13 @@
 
 Pitor is a full-stack storefront and order management system built with React, a Go/Gin API, and PostgreSQL. Its order service keeps inventory changes and order records in the same database transaction, so concurrent checkouts cannot sell stock that is no longer available.
 
-## Try the Demo
+## Live Demo & Deployment
+
+- **Storefront & Admin Dashboard (Vercel):** [https://frontend-ropi.vercel.app](https://frontend-ropi.vercel.app)
+- **Backend API & Health Check (Render):** [https://pitor-ecommerce.onrender.com/health](https://pitor-ecommerce.onrender.com/health)
+- **Database:** Managed PostgreSQL 16 (Neon)
+
+### Try the demo locally
 
 With [Docker Compose](#quick-start-with-docker-compose), open the [storefront and admin dashboard](http://localhost:3000) or check [API health](http://localhost:8080/health). Sign in as `admin@pitor.com` with `admin123` to explore the local admin dashboard.
 
@@ -13,7 +19,7 @@ The demo catalog contains 21 products, labeled sample reviews, and two seeded pr
 | `PITOR10` | 10% off | ₹500 |
 | `WELCOME200` | ₹200 off | ₹1,000 |
 
-For a hosted demo, follow the [Render and Vercel setup](#render--vercel).
+To deploy your own instance, follow the [Render and Vercel setup](#render--vercel).
 
 ## System Architecture Diagram
 
