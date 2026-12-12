@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readDeliveryStorage, writeDeliveryStorage } from '../utils/deliveryLocation';
-import { checkDelivery, indianPincode } from '../utils/deliveryService';
+import { checkDelivery, getDeliveryEstimate, indianPincode } from '../utils/deliveryService';
 
 const legacyKey = 'pitor_delivery_zone';
 const emptyDelivery = { pincode: '', zone: null, checking: false, error: '' };
@@ -16,9 +16,14 @@ function restoreLocation(key, scope) {
 export function useDeliveryZone(scope) {
   const key = scope && `${legacyKey}:${scope}`;
   const saved = useMemo(() => restoreLocation(key, scope), [key, scope]);
-  const cached = saved?.available === true && Boolean(saved.headerLabel && saved.eta && saved.badge);
+  const cached = useMemo(() => {
+    if (saved?.available !== true || !saved.eta || !saved.headerLabel || !saved.badge ||
+        typeof saved.district !== 'string' || !saved.district.trim() ||
+        typeof saved.state !== 'string' || !saved.state.trim()) return null;
+    return { ...saved, ...getDeliveryEstimate(saved.district) };
+  }, [saved]);
   const initial = saved
-    ? { pincode: saved.pincode, zone: cached ? saved : null, checking: !cached, error: '' }
+    ? { pincode: saved.pincode, zone: cached, checking: !cached, error: '' }
     : emptyDelivery;
   const [selection, setSelection] = useState(null);
   const delivery = selection?.scope === scope ? selection.delivery : initial;

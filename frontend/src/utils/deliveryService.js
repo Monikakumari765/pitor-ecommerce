@@ -7,34 +7,28 @@ export function getShippingFee(subtotal) {
   return subtotal >= FREE_SHIPPING_THRESHOLD || subtotal === 0 ? 0 : STANDARD_SHIPPING_FEE;
 }
 
-const unavailableMessage = 'Delivery is unavailable for this pincode.';
+const unavailableMessage = 'Delivery is unavailable for this pincode';
 const verificationMessage = 'Unable to verify pincode right now. Please try again.';
 const verificationFailure = { available: false, retryable: true, message: verificationMessage };
 
 const expressDistricts = new Set(['indore', 'patna']);
-const metroDistricts = new Set([
-  'new delhi', 'central delhi', 'south delhi', 'mumbai', 'mumbai suburban',
-  'bengaluru', 'bangalore', 'hyderabad', 'kolkata', 'pune', 'chennai',
-]);
 
 const express = {
-  eta: 'Express Delivery in 1–2 days',
+  eta: 'Express Delivery in 1–2 days (COD Available)',
   headerLabel: 'Delivery in 1–2 days',
   badge: 'Express Hub',
   expressAvailable: true,
 };
-const fast = {
-  eta: 'Fast Delivery in 2–3 days',
-  headerLabel: 'Delivery in 2–3 days',
-  badge: 'Fast Delivery',
-  expressAvailable: false,
-};
 const standard = {
-  eta: 'Standard Delivery in 4–6 business days',
-  headerLabel: 'Delivery in 4–6 days',
+  eta: 'Standard Delivery in 3–5 business days (COD & Online Payment Available)',
+  headerLabel: 'Delivery in 3–5 business days',
   badge: 'Standard Delivery',
   expressAvailable: false,
 };
+
+export function getDeliveryEstimate(district) {
+  return expressDistricts.has(district.trim().toLowerCase()) ? express : standard;
+}
 
 export async function checkDelivery(pincode, signal) {
   if (typeof pincode !== 'string' || !indianPincode.test(pincode)) {
@@ -50,20 +44,23 @@ export async function checkDelivery(pincode, signal) {
 
     const data = await response.json();
     const result = data?.[0];
-    if (result?.Status === 'Error') return { available: false, message: unavailableMessage };
-
-    if (result?.Status !== 'Success' || !Array.isArray(result.PostOffice) || !result.PostOffice.length) {
-      return verificationFailure;
+    const offices = result?.PostOffice;
+    if (result?.Status === 'Error' &&
+        result.Message?.trim().toLowerCase() === 'no records found' &&
+        (offices == null || (Array.isArray(offices) && offices.length === 0))) {
+      return { available: false, message: unavailableMessage };
     }
 
-    const office = result.PostOffice[0];
-    const district = typeof office?.District === 'string' ? office.District.trim() : '';
-    const state = typeof office?.State === 'string' ? office.State.trim() : '';
-    if (!district || !state) return verificationFailure;
+    if (result?.Status !== 'Success' || !Array.isArray(offices)) return verificationFailure;
 
-    const name = district.toLowerCase();
-    const tier = expressDistricts.has(name) ? express : metroDistricts.has(name) ? fast : standard;
-    return { available: true, pincode, city: district, district, state, codAvailable: true, ...tier };
+    for (const office of offices) {
+      const district = typeof office?.District === 'string' ? office.District.trim() : '';
+      const state = typeof office?.State === 'string' ? office.State.trim() : '';
+      if (district && state) {
+        return { available: true, pincode, city: district, district, state, codAvailable: true, ...getDeliveryEstimate(district) };
+      }
+    }
+    return verificationFailure;
   } catch {
     return verificationFailure;
   }

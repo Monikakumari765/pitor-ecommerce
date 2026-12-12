@@ -64,27 +64,23 @@ func (h *DeliveryHandlers) getZone(c *gin.Context) {
 	}
 
 	express := false
-	speed, label := "Standard Delivery", "4–6 business days"
-	minimumDays, maximumDays := 4, 6
+	speed, label, payment := "Standard Delivery", "3–5 business days", "COD & Online Payment Available"
+	minimumDays, maximumDays := 3, 5
 	switch strings.ToLower(district) {
 	case "indore", "patna":
 		express = true
-		speed, label = "Express Delivery", "1–2 days"
+		speed, label, payment = "Express Delivery", "1–2 days", "COD Available"
 		minimumDays, maximumDays = 1, 2
-	case "new delhi", "central delhi", "south delhi", "mumbai", "mumbai suburban",
-		"bengaluru", "bangalore", "hyderabad", "kolkata", "pune", "chennai":
-		speed, label = "Fast Delivery", "2–3 days"
-		minimumDays, maximumDays = 2, 3
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"pincode": pincode, "city": district, "district": district, "state": state, "eta_minutes": nil,
-		"express_available": express, "delivery_label": label, "delivery_message": speed + " in " + label + " (COD Available)",
+		"express_available": express, "delivery_label": label, "delivery_message": speed + " in " + label + " (" + payment + ")",
 		"minimum_delivery_days": minimumDays, "maximum_delivery_days": maximumDays, "cod_available": true,
 	})
 }
 
 func pincodeNotFound(c *gin.Context) {
-	c.JSON(http.StatusNotFound, gin.H{"code": "PINCODE_NOT_FOUND", "error": "Delivery is unavailable for this pincode."})
+	c.JSON(http.StatusNotFound, gin.H{"code": "PINCODE_NOT_FOUND", "error": "Delivery is unavailable for this pincode"})
 }
 
 type savedAddress struct {

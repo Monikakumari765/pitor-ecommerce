@@ -100,7 +100,7 @@ func TestDeliveryZoneErrorResponses(t *testing.T) {
 	}{
 		{"52020", http.StatusBadRequest, "Please enter a valid 6-digit Indian pincode."},
 		{"052020", http.StatusBadRequest, "Please enter a valid 6-digit Indian pincode."},
-		{"999999", http.StatusNotFound, "Delivery is unavailable for this pincode."},
+		{"999999", http.StatusNotFound, "Delivery is unavailable for this pincode"},
 		{"452020", http.StatusBadGateway, "Unable to verify pincode right now. Please try again."},
 	} {
 		t.Run(test.pincode, func(t *testing.T) {
@@ -121,9 +121,9 @@ func TestDeliveryZoneEstimates(t *testing.T) {
 	}{
 		{"452001", "Indore", "Madhya Pradesh", "1–2 days", "Express Delivery in 1–2 days (COD Available)", true, 1, 2},
 		{"800001", "Patna", "Bihar", "1–2 days", "Express Delivery in 1–2 days (COD Available)", true, 1, 2},
-		{"110001", "Central Delhi", "Delhi", "2–3 days", "Fast Delivery in 2–3 days (COD Available)", false, 2, 3},
-		{"560045", "Bangalore", "Karnataka", "2–3 days", "Fast Delivery in 2–3 days (COD Available)", false, 2, 3},
-		{"462001", "Bhopal", "Madhya Pradesh", "4–6 business days", "Standard Delivery in 4–6 business days (COD Available)", false, 4, 6},
+		{"110001", "Central Delhi", "Delhi", "3–5 business days", "Standard Delivery in 3–5 business days (COD & Online Payment Available)", false, 3, 5},
+		{"560045", "Bangalore", "Karnataka", "3–5 business days", "Standard Delivery in 3–5 business days (COD & Online Payment Available)", false, 3, 5},
+		{"462001", "Bhopal", "Madhya Pradesh", "3–5 business days", "Standard Delivery in 3–5 business days (COD & Online Payment Available)", false, 3, 5},
 	} {
 		t.Run(test.pincode, func(t *testing.T) {
 			handler := NewDeliveryHandlers(nil)

@@ -152,7 +152,7 @@ The health check is `GET /health`. It returns a JSON status and checks the Postg
 | `POST` | `/products/{id}/reviews` | Write or update a verified-buyer review | Requires a bearer token and a qualifying purchase; `{"rating":5,"comment":"Works well"}` | `200` saved review |
 | `GET` | `/wishlist` | List saved products | Requires a bearer token | `200` product array |
 | `POST` | `/wishlist/{productId}/toggle` | Save or remove a product | Requires a bearer token | `200` product ID and wishlist state |
-| `GET` | `/delivery-zones/{pincode}` | Verify a pincode with the Postal PIN Code API | Six-digit Indian pincode | `200` district, state and delivery estimate, `400` invalid format, `404` postal lookup returned `Error`, or `502` verification could not complete |
+| `GET` | `/delivery-zones/{pincode}` | Verify a pincode with the Postal PIN Code API | Six-digit Indian pincode | `200` district, state and delivery estimate, `400` invalid format, `404` no postal records, or `502` verification could not complete |
 | `GET` | `/delivery-locations/search` | Suggest delivery locations | `q` contains a pincode, area, or city | `200` suggested locations |
 | `POST` | `/delivery-locations/reverse` | Resolve a device location to an Indian pincode | `{"latitude":22.719,"longitude":75.857}` | `200` area, city, state, and pincode |
 | `POST` | `/reservations` | Hold stock for the authenticated account for ten minutes | Bearer token and `{"items":[{"product_id":1,"quantity":1}]}` | `201` reservation ID(s) and expiration |
@@ -199,7 +199,7 @@ Order status updates accept `PENDING` → `PAID` → `PACKED` → `SHIPPED` → 
 
 Bundle orders can include `bundle_product_ids`, an array containing three distinct cart product IDs per bundle. The server validates quantities and applies 15% off each bundle using catalog prices. Coupons apply to the subtotal after bundle savings.
 
-The storefront uses the [Postal PIN Code API](https://www.postalpincode.in/Api-Details) to verify Indian pincodes and look up their district and state. Indore and Patna get express delivery in 1–2 days. New Delhi, Central Delhi, South Delhi, Mumbai, Mumbai Suburban, Bengaluru (also returned as Bangalore), Hyderabad, Kolkata, Pune, and Chennai get fast delivery in 2–3 days. All other valid pincodes get standard delivery in 4–6 business days. The header, location modal, product checker, and cart use the selected pincode’s estimate. The delivery checker displays COD availability. Checkout currently processes online payments through Razorpay.
+The storefront uses the [Postal PIN Code API](https://www.postalpincode.in/Api-Details) to verify Indian pincodes and look up their district and state. Indore and Patna get express delivery in 1–2 days. All other valid pincodes get standard delivery in 3–5 business days. The header, location modal, product checker, cart, and checkout use the selected pincode’s estimate. The delivery checker displays the payment availability message for each tier. Checkout currently processes online payments through Razorpay.
 
 Delivery is ₹49 for merchandise subtotals above ₹0 and below ₹499 across all tiers. The cart shows progress toward free delivery, and bundle savings and promo codes are applied to merchandise after the delivery threshold is evaluated. The server calculates and stores the delivery fee when it creates the order. Razorpay uses the stored payable total.
 
