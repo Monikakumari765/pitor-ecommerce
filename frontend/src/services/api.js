@@ -175,7 +175,7 @@ export async function saveAddress(address) {
 }
 
 export async function exchangeFirebaseToken(idToken, signal) {
-  const { data } = await api.post('/auth/firebase', { idToken }, { signal });
+  const { data } = await api.post('/auth/firebase', { idToken }, { signal, timeout: 10_000 });
   return data;
 }
 

@@ -22,9 +22,14 @@ import { fetchOrders, fetchProducts } from './services/api';
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 
 function App() {
-  const { user: authUser, ready: authReady, signInWithGoogle, signInWithPitor, logout } = useAuthSession();
+  const {
+    user: authUser, ready: authReady, googleProfile, googleSyncError, retryGoogleSync,
+    googleRedirect, checkingGoogleRedirect, clearGoogleRedirect, signInWithGoogle, signInWithPitor, logout,
+  } = useAuthSession();
+  const displayUser = authUser || googleProfile;
+  const accountAccess = { user: authUser, ready: authReady, googleProfile, googleSyncError, retryGoogleSync };
   const [toast, notify] = useToast();
-  const deliveryAccount = deliveryStorageScope(authUser, authReady);
+  const deliveryAccount = deliveryStorageScope(displayUser, authReady);
   const [delivery, selectDeliveryZone] = useDeliveryZone(deliveryAccount);
   const addressBook = useSavedDeliveryAddresses(deliveryAccount);
   const deliveryZone = delivery.zone;
@@ -124,7 +129,7 @@ function App() {
         deliveryZone={deliveryZone}
         onChooseLocation={() => setShopDialog('location')}
         onOpenCart={() => setShopDialog('cart')}
-        authUser={authUser}
+        authUser={displayUser}
         authReady={authReady}
         onLogout={handleLogout}
       />
@@ -220,7 +225,7 @@ function App() {
         <Route
           path="/checkout"
           element={
-            <RequireSignIn user={authUser} ready={authReady}>
+            <RequireSignIn {...accountAccess}>
               <CheckoutPage
                 key={authUser?.id}
                 authUser={authUser}
@@ -237,7 +242,7 @@ function App() {
         <Route
           path="/orders"
           element={
-            <RequireSignIn user={authUser} ready={authReady}>
+            <RequireSignIn {...accountAccess}>
               <MyOrdersPage key={authUser?.id} refreshData={refreshData} />
             </RequireSignIn>
           }
@@ -245,7 +250,7 @@ function App() {
         <Route
           path="/admin"
           element={
-            <RequireSignIn user={authUser} ready={authReady}>
+            <RequireSignIn {...accountAccess}>
               {isAdmin ? (
                 <Suspense fallback={<p role="status" className="p-8 text-sm text-gray-600">Loading dashboard…</p>}>
                   {ordersError && (
@@ -260,7 +265,16 @@ function App() {
             </RequireSignIn>
           }
         />
-        <Route path="/login" element={<LoginPage onAuthenticated={signInWithPitor} onGoogleSignIn={signInWithGoogle} notify={notify} />} />
+        <Route path="/login" element={
+          <LoginPage
+            onAuthenticated={signInWithPitor}
+            onGoogleSignIn={signInWithGoogle}
+            googleRedirect={googleRedirect}
+            checkingGoogleRedirect={checkingGoogleRedirect}
+            clearGoogleRedirect={clearGoogleRedirect}
+            notify={notify}
+          />
+        } />
       </Routes>
       {!shopDialog && <Toast message={toast} />}
     </BrowserRouter>

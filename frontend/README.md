@@ -18,7 +18,7 @@ If you are developing a production application, we recommend using TypeScript wi
 ## Enable Google sign-in
 
 1. Open the [Firebase Console](https://console.firebase.google.com/) and select or create a project.
-2. Go to **Project settings → General → Your apps**. If there is no storefront web app, click **Add app → Web (</>)**, enter an app nickname, and click **Register app**. Under **SDK setup and configuration**, choose **Config** and copy the four values below.
+2. Go to **Project settings → General → Your apps**. If there is no storefront web app, click **Add app → Web (</>)**, enter an app nickname, and click **Register app**. Under **SDK setup and configuration**, choose **Config** and copy the settings below. Storage bucket and messaging sender ID are optional for Google sign-in.
 3. Go to **Authentication** under **Build** or **Security**, depending on the console layout. Click **Get started** if prompted. Open **Sign-in method → Add new provider → Google**, turn on **Enable**, select the **Project support email**, and click **Save**.
 4. Open **Authentication → Settings → Authorized domains → Add domain**. Enter the storefront's production hostname and any staging hostname you use. For local testing, add `localhost` if it is missing. Enter hostnames without a protocol, path, or port.
 
@@ -27,9 +27,15 @@ If you are developing a production application, we recommend using TypeScript wi
 | `apiKey` | `VITE_FIREBASE_API_KEY` |
 | `authDomain` | `VITE_FIREBASE_AUTH_DOMAIN` |
 | `projectId` | `VITE_FIREBASE_PROJECT_ID` |
+| `storageBucket` | `VITE_FIREBASE_STORAGE_BUCKET` |
+| `messagingSenderId` | `VITE_FIREBASE_MESSAGING_SENDER_ID` |
 | `appId` | `VITE_FIREBASE_APP_ID` |
 
-Copy `.env.example` to `.env.local` in `frontend` for local Vite development. For hosted builds, set these four variables in the frontend build environment. Set `FIREBASE_API_KEY` and `FIREBASE_PROJECT_ID` in the Go server environment to the matching values from the same Firebase project. Keep the backend's existing `JWT_SECRET`. Restart the local servers or redeploy the backend and rebuild the storefront. For Compose, run `docker compose --env-file frontend/.env.local up --build` from the repository root to pass the same values to both services.
+For production, add `frontend-ropi.vercel.app` to the Firebase project's authorized domains. In Vercel, open the `frontend-ropi` project's environment settings, add the `VITE_FIREBASE_*` variables to Production, and redeploy so Vite includes them in the storefront bundle. In Render, open the Go service serving `pitor-ecommerce.onrender.com`, set `FIREBASE_API_KEY` and `FIREBASE_PROJECT_ID` from the same Firebase project, and deploy the service.
+
+For local development, use `frontend/.env` or `frontend/.env.local` for the `VITE_FIREBASE_*` settings and `backend/.env` for the two `FIREBASE_*` settings, then restart both servers. For Compose, put the `VITE_FIREBASE_*` settings in the repository root `.env` and run `docker compose up --build` from the repository root to pass the matching values to both services.
+
+Google sign-in switches to a redirect if the browser blocks the popup. After Firebase signs you in, Pitor connects to the Go API in the background. Checkout, order history, and admin tools require that connection. If it fails, you can retry on the protected page while staying signed in with Google.
 
 Email/password sign-in and registration use Pitor's existing account system. Use your Pitor password if your Google email already belongs to a Pitor account.
 
