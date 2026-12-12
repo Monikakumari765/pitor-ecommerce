@@ -1,8 +1,10 @@
 import axios from 'axios';
 
-const api = axios.create({
-  baseURL: (import.meta.env.VITE_API_URL || 'http://localhost:8080/api').replace(/\/+$/, ''),
-});
+export const apiBase = import.meta.env.MODE === 'vercel'
+  ? '/api'
+  : (import.meta.env.VITE_API_URL || 'http://localhost:8080/api').replace(/\/+$/, '');
+
+const api = axios.create({ baseURL: apiBase });
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('pitor_token');

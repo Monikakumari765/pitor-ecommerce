@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  apiBase,
   createProduct as requestCreateProduct,
   createAdminStreamTicket,
   fetchAdminAnalytics,
@@ -244,7 +245,6 @@ export default function AdminDashboard({
   const previewURL = /^https?:\/\//i.test(imageURL) && URL.canParse(imageURL) ? imageURL : '';
 
   useEffect(() => {
-    const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:8080/api').replace(/\/+$/, '');
     let eventSource;
     let alertTimeout;
     let retryTimeout;

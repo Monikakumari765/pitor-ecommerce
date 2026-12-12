@@ -77,22 +77,16 @@ The repository includes a Render Blueprint in [`render.yaml`](render.yaml). Rend
 1. Push the repository to GitHub and connect it to Render. In the Render dashboard, choose **New → Blueprint**, select this repository and branch, and apply `render.yaml` from the repository root.
 2. The Blueprint explicitly selects the Free plan for both resources. Render Free Postgres expires after 30 days and each workspace can have one active Free database ([Render Free limits](https://render.com/docs/free#free-postgres)). Render creates the managed PostgreSQL database `pitor-db` and the Docker web service `pitor-backend`. The backend gets `DATABASE_URL` from Render's private database connection string, a generated `JWT_SECRET`, and `/health` health checks. The Go application applies the schema migration when it starts.
 3. Wait for `pitor-backend` to finish deploying, then copy its public URL, such as `https://pitor-backend.onrender.com`. Confirm that `https://<backend-host>/health` returns `{"database":"connected","status":"ok"}`.
-4. In Vercel, import the same repository. Set the project **Root Directory** to `frontend`, keep the Vite build command `npm run build` and output directory `dist`, and add this production environment variable:
+4. In Vercel, import the repository and set the project **Root Directory** to `frontend`. The build command and routing in `frontend/vercel.json` make the storefront call same-origin `/api` routes, which Vercel forwards to the Render backend.
+5. If you deploy a separate backend, update the API rewrite destination in `frontend/vercel.json` before deploying the storefront. To connect a browser directly to the API outside this proxy setup, add the frontend's origin to `ALLOWED_ORIGINS`.
 
-   ```text
-   VITE_API_URL=https://<backend-host>/api
-   ```
-
-   Replace `<backend-host>` with the Render hostname, without a trailing slash before `/api`, then deploy the frontend. The API client uses this build-time value for all API requests; `frontend/vercel.json` rewrites client-side page routes to the React app.
-
-5. Copy the Vercel production domain (for example, `https://pitor-store.vercel.app`) and replace the `ALLOWED_ORIGINS` placeholder in `render.yaml` with that exact origin. If the Blueprint is already deployed, update `ALLOWED_ORIGINS` in the Render service's environment settings and redeploy the backend. Separate multiple origins with commas; do not include a trailing slash.
 6. Replace the seeded administrator credentials before making the storefront available to real users. Then open the Vercel URL and sign in with the updated account.
 
 ### Alternative: Neon + Railway
 
 1. Create a PostgreSQL database in Neon and copy its pooled or direct connection URL. Keep the required `pitor_db` database name, or update the integration-test-specific configuration if using another database locally. Neon URLs commonly require `sslmode=require`.
 2. Create a Railway service from this repository and set its root directory to `backend` so Railway builds `backend/Dockerfile` with the backend as its Docker context. Configure `DATABASE_URL` with the Neon URL, `JWT_SECRET` and `WEBHOOK_SECRET` with long random values, `ALLOWED_ORIGINS` with the eventual Vercel origin, and `PORT` to the port Railway assigns (or `8080` if configured).
-3. Deploy the service and use its public URL for the same health check and Vercel `VITE_API_URL` setting described above. Once Vercel assigns the frontend domain, update `ALLOWED_ORIGINS` in Railway and redeploy.
+3. Deploy the service and use its public URL for the health check and as the API rewrite destination in `frontend/vercel.json`. Once Vercel assigns the frontend domain, update `ALLOWED_ORIGINS` in Railway and redeploy.
 
 ## Local Setup
 
