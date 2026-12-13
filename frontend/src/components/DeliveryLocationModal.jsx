@@ -73,7 +73,7 @@ export default function DeliveryLocationModal({ delivery, addressBook, onSelect,
   }
 
   return (
-    <dialog ref={dialogRef} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }} className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border border-warm bg-cream p-0 text-ink shadow-xl backdrop:bg-black/55">
+    <dialog ref={dialogRef} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }} className="mobile-sheet m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border border-warm bg-cream p-0 text-ink shadow-xl backdrop:bg-black/55">
       <section className="space-y-5 p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <h2 id={titleId} className="font-serif text-2xl font-bold sm:text-3xl">Change Location</h2>

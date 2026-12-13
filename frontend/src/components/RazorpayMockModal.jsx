@@ -69,7 +69,7 @@ export default function RazorpayMockModal({
         event.preventDefault();
         if (!isProcessing) onClose();
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-2xl backdrop:bg-slate-950/60"
+      className="mobile-sheet m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-2xl backdrop:bg-slate-950/60"
     >
       <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4 sm:px-7">
         <h2 id="razorpay-modal-title" className="text-xl font-bold tracking-tight text-slate-900">Pitor Store</h2>

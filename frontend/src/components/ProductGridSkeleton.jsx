@@ -1,8 +1,8 @@
-export default function ProductGridSkeleton({ label = 'Loading products…' }) {
+export default function ProductGridSkeleton({ label = 'Loading products…', gridClassName = 'store-catalog-grid' }) {
   return (
     <div role="status">
       <span className="sr-only">{label}</span>
-      <div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-5">
+      <div aria-hidden="true" className={gridClassName}>
         {[1, 2, 3, 4].map((key) => (
           <div key={key} className="overflow-hidden rounded-xl border border-warm bg-white">
             <div className="aspect-square animate-pulse bg-stone-100 motion-reduce:animate-none" />

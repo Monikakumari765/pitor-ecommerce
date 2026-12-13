@@ -28,7 +28,7 @@ export default function MatchQuizModal({ products, onClose, onViewMatch }) {
       aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-warm bg-cream p-0 text-ink shadow-xl backdrop:bg-black/55"
+      className="mobile-sheet m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-warm bg-cream p-0 text-ink shadow-xl backdrop:bg-black/55"
     >
       <div className="p-5 sm:p-7">
         <header className="flex items-start justify-between gap-3">

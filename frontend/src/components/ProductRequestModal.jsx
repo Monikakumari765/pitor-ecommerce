@@ -67,7 +67,7 @@ export default function ProductRequestModal({ prefill, accountEmail, onClose, su
   }
 
   return (
-    <dialog ref={dialogRef} className={styles.dialog} aria-labelledby={titleId} onCancel={(event) => {
+    <dialog ref={dialogRef} className={`mobile-sheet ${styles.dialog}`} aria-labelledby={titleId} onCancel={(event) => {
       event.preventDefault();
       close();
     }}>

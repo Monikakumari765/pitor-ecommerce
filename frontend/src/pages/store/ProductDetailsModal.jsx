@@ -58,7 +58,7 @@ export default function ProductDetailsModal({
         event.preventDefault();
         if (!isSaving) onClose();
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl backdrop:bg-slate-950/60"
+      className="mobile-sheet m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl backdrop:bg-slate-950/60"
     >
       <ProductDetails
         key={product.id}

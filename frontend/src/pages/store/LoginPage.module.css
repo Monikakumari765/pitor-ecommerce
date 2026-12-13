@@ -214,10 +214,25 @@
   text-underline-offset: 4px;
 }
 
-@media (max-width: 399px) {
+@media (width < 48rem) {
   .card {
-    padding-inline: 24px;
+    width: 100%;
+    max-width: none;
+    max-height: 85vh;
+    max-height: 85dvh;
+    padding: 1.5rem clamp(1rem, 5vw, 2rem) max(1.5rem, env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .card { animation: account-enter .22s ease-out; }
+  }
+}
+
+@keyframes account-enter {
+  from { opacity: .7; transform: translateY(.75rem); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {

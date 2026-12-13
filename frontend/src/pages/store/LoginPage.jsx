@@ -121,7 +121,7 @@ export default function LoginPage({ onAuthenticated, onGoogleSignIn, googleRedir
   };
 
   return (
-    <main className="min-h-[calc(100vh-4rem)] bg-cream px-4 py-12">
+    <main className="bg-cream sm:px-4 md:min-h-[calc(100dvh-4rem)] md:py-12">
       <section className={styles.card} aria-labelledby={`${id}-title`}>
         <header className={styles.heading}>
           <p className={styles.eyebrow}>PITOR ACCOUNT</p>

@@ -145,17 +145,17 @@ export default function MyOrdersPage({ refreshData }) {
                   {order.items.map((item) => (
                     <li key={item.product_id} className="flex items-center gap-3 py-3">
                       {item.image_url ? (
-                        <img src={item.image_url} alt="" className="h-14 w-14 rounded-lg bg-gray-50 object-cover" />
+                        <img src={item.image_url} alt="" className="size-14 shrink-0 rounded-lg bg-gray-50 object-cover" />
                       ) : (
-                        <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-gray-50">
+                        <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-gray-50">
                           <Package className="h-6 w-6 text-gray-400" />
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold text-ink">{item.product_name}</p>
-                        <p className="text-xs text-gray-500">SKU: {item.sku} · Qty: {item.quantity}</p>
+                        <p className="text-xs text-gray-500 [overflow-wrap:anywhere]">SKU: {item.sku} · Qty: {item.quantity}</p>
                       </div>
-                      <p className="text-sm font-semibold text-gray-800">
+                      <p className="shrink-0 text-sm font-semibold text-gray-800">
                         ${(Number(item.unit_price) * item.quantity).toFixed(2)}
                       </p>
                     </li>

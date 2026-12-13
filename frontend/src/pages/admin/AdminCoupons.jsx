@@ -107,7 +107,7 @@ export default function AdminCoupons() {
         {isLoading ? (
           <p role="status" className="px-5 py-4 text-sm text-gray-500">Loading promo codes…</p>
         ) : coupons.length > 0 ? (
-          <div className="overflow-x-auto">
+          <div role="region" tabIndex={0} aria-label="Coupons table" className="max-w-full overflow-x-auto overscroll-x-contain">
             <table className="w-full text-left text-sm">
               <thead className="bg-gray-50 text-gray-600">
                 <tr>

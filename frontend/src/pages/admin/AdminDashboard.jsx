@@ -490,7 +490,7 @@ export default function AdminDashboard({
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-slate-50 lg:flex">
-      <aside className="border-b border-warm bg-white p-4 lg:min-h-[calc(100vh-4rem)] lg:w-60 lg:border-b-0 lg:border-r lg:p-5">
+      <aside className="min-w-0 border-b border-warm bg-white p-4 lg:min-h-[calc(100vh-4rem)] lg:w-60 lg:shrink-0 lg:border-b-0 lg:border-r lg:p-5">
         <div className="mb-5 flex items-center gap-2 px-2 text-ink">
           <div className="rounded-lg bg-forest p-2 text-white"><Activity className="h-5 w-5" /></div>
           <div>
@@ -498,7 +498,7 @@ export default function AdminDashboard({
             <p className="text-xs text-gray-500">Store operations</p>
           </div>
         </div>
-        <nav className="flex gap-2 overflow-x-auto lg:block lg:space-y-1">
+        <nav aria-label="Admin sections" className="flex gap-2 overflow-x-auto overscroll-x-contain lg:block lg:space-y-1">
           {navItems.map(({ label, icon: Icon }) => (
             <button
               key={label}
@@ -571,7 +571,7 @@ export default function AdminDashboard({
 
         {showDashboard && (
           <div className="mb-8 grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <section className="rounded-xl border border-warm bg-white">
+            <section className="min-w-0 rounded-xl border border-warm bg-white">
               <div className="border-b border-gray-100 px-5 py-4">
                 <h2 className="font-serif font-bold text-ink">Low-Stock Warnings</h2>
                 <p className="mt-1 text-sm text-gray-500">Products with 5 or fewer available units.</p>
@@ -582,14 +582,14 @@ export default function AdminDashboard({
                 <ul className="divide-y divide-gray-100">
                   {inventory.filter((product) => product.availableStock <= 5).map((product) => (
                     <li key={product.id} className="flex items-center justify-between gap-4 px-5 py-3">
-                      <span className="font-medium text-ink">{product.name}</span>
-                      <span className="text-sm font-semibold text-amber-700">{product.availableStock} available</span>
+                      <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{product.name}</span>
+                      <span className="shrink-0 text-sm font-semibold text-amber-700">{product.availableStock} available</span>
                     </li>
                   ))}
                 </ul>
               )}
             </section>
-            <section className="rounded-xl border border-warm bg-white">
+            <section className="min-w-0 rounded-xl border border-warm bg-white">
               <div className="border-b border-gray-100 px-5 py-4">
                 <h2 className="font-serif font-bold text-ink">Recent Orders</h2>
                 <p className="mt-1 text-sm text-gray-500">Latest customer activity.</p>
@@ -600,11 +600,11 @@ export default function AdminDashboard({
                 <ul className="divide-y divide-gray-100">
                   {orders.slice(0, 5).map((order) => (
                     <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-                      <div>
+                      <div className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
                         <p className="font-semibold text-ink">Order #{order.id}</p>
                         <p className="text-xs text-gray-500">{order.customer_name || order.customer_email} · {new Date(order.created_at).toLocaleDateString()}</p>
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex shrink-0 items-center gap-3">
                         <StatusBadge status={order.status} />
                         <span className="text-sm font-semibold text-ink">{formatCurrency(order.total_amount)}</span>
                       </div>
@@ -635,7 +635,7 @@ export default function AdminDashboard({
                 </button>
               </div>
             </div>
-            <div className="overflow-x-auto">
+            <div role="region" tabIndex={0} aria-label="Inventory table" className="max-w-full overflow-x-auto overscroll-x-contain">
               <table className="w-full min-w-[850px] text-left text-sm">
                 <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
                   <tr>
@@ -724,7 +724,7 @@ export default function AdminDashboard({
                 {orders.length === 0 ? 'No orders have been placed yet.' : 'No orders match this status.'}
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <div role="region" tabIndex={0} aria-label="Orders table" className="max-w-full overflow-x-auto overscroll-x-contain">
                 <table className="w-full min-w-[960px] text-left text-sm">
                   <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
                     <tr>
@@ -799,7 +799,7 @@ export default function AdminDashboard({
                 {auditLogs.length === 0 ? 'No inventory audit entries yet.' : 'No audit entries match your search.'}
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <div role="region" tabIndex={0} aria-label="Inventory audit table" className="max-w-full overflow-x-auto overscroll-x-contain">
                 <table className="w-full min-w-[760px] text-left text-sm">
                   <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
                     <tr>
@@ -899,7 +899,7 @@ export default function AdminDashboard({
                   Initial stock
                   <input required type="number" min="1" step="1" name="initial_stock" value={productForm.initial_stock} onChange={handleProductFormChange} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2.5" />
                 </label>
-                <div className="flex justify-end gap-3 border-t border-gray-100 pt-4 sm:col-span-2">
+                <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-4 sm:col-span-2">
                   <button
                     type="button"
                     disabled={isProductSubmitting}

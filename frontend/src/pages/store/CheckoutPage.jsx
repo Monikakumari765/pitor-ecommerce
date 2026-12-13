@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, CreditCard, LockKeyhole } from 'lucide-react';
 import OrderTotals from '../../components/OrderTotals';
+import OrderActionBar from '../../components/OrderActionBar';
 import ProductImage from '../../components/ProductImage';
 import RazorpayMockModal from '../../components/RazorpayMockModal';
 import DeliveryDetails from '../../components/location/DeliveryDetails';
@@ -21,7 +22,7 @@ import { formatCompactRupees, formatRupees } from '../../utils/currency';
 import { checkDelivery, getShippingFee, indianPincode } from '../../utils/deliveryService';
 
 const inputClassName =
-  'w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-ink outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
+  'w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-ink outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
 
 let razorpayScriptPromise;
 
@@ -520,7 +521,7 @@ export default function CheckoutPage({
   if (paymentOrder?.status === 'PAID') {
     return (
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-16">
-        <section className="rounded-2xl border border-warm bg-white p-8 text-center shadow-sm sm:p-12">
+        <section className="rounded-2xl border border-warm bg-white p-5 text-center shadow-sm sm:p-12">
           <CheckCircle2 className="mx-auto h-16 w-16 text-green-500" />
           <p className="mt-5 text-sm font-semibold uppercase tracking-wide text-forest">
             Order received
@@ -578,7 +579,7 @@ export default function CheckoutPage({
       <main className="mx-auto max-w-2xl px-4 py-16">
         <section
           aria-labelledby="razorpay-checkout-title"
-          className="rounded-2xl border border-warm bg-white p-8 shadow-sm sm:p-10"
+          className="rounded-2xl border border-warm bg-white p-5 shadow-sm sm:p-10"
         >
           <div className="flex items-center gap-3">
             <CreditCard className="h-7 w-7 text-forest" />
@@ -690,7 +691,7 @@ export default function CheckoutPage({
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="commerce-page mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <Link to="/cart" className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-forest hover:text-forest-hover">
         <ArrowLeft className="h-4 w-4" />
         Back to cart
@@ -700,16 +701,16 @@ export default function CheckoutPage({
         <h1 className="font-serif mt-1 text-3xl font-bold text-ink">Complete your order</h1>
       </div>
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 items-start gap-8 lg:grid-cols-5">
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 items-start gap-5 xl:grid-cols-5 xl:gap-8">
         {submitError && (
           <div
             role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 lg:col-span-5"
+            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 xl:col-span-5"
           >
             {submitError}
           </div>
         )}
-        <div className="space-y-6 lg:col-span-3">
+        <div className="min-w-0 space-y-5 xl:col-span-3 xl:space-y-6">
           <section className="rounded-xl border border-warm bg-white p-5 sm:p-6">
             <h2 className="font-serif text-lg font-bold text-ink">Review your order</h2>
             <div className="mt-4 divide-y divide-gray-100">
@@ -720,7 +721,7 @@ export default function CheckoutPage({
                     <p className="truncate font-semibold text-ink">{item.name}</p>
                     <p className="mt-1 text-sm text-gray-500">Quantity: {item.quantity}</p>
                   </div>
-                  <p className="font-semibold text-ink">
+                  <p className="shrink-0 font-semibold text-ink">
                     {formatRupees(item.price * item.quantity)}
                   </p>
                 </div>
@@ -797,7 +798,7 @@ export default function CheckoutPage({
           </section>
         </div>
 
-        <aside className="rounded-xl border border-warm bg-white p-5 sm:p-6 lg:col-span-2">
+        <aside className="min-w-0 rounded-xl border border-warm bg-white p-5 sm:p-6 xl:col-span-2">
           <div className="flex items-center gap-2">
             <CreditCard className="h-5 w-5 text-forest" />
             <h2 className="font-serif text-lg font-bold text-ink">Payment Details</h2>
@@ -850,7 +851,7 @@ export default function CheckoutPage({
                 type="button"
                 disabled={!pitorSessionReady || isApplyingPromo || isSubmitting || !promoCode.trim() || Boolean(appliedCoupon)}
                 onClick={() => void applyPromo()}
-                className="rounded-lg border border-blue-200 px-4 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                className="shrink-0 rounded-lg border border-blue-200 px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50 sm:px-4"
               >
                 {isApplyingPromo ? 'Applying…' : 'Apply'}
               </button>
@@ -884,14 +885,16 @@ export default function CheckoutPage({
               </button>
             )}
           </div>
-          <button
-            type="submit"
-            disabled={!pitorSessionReady || isSubmitting || isReserving || isApplyingPromo || promoNeedsApplying || !reservationReady || !checkoutDelivery?.available}
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-forest px-4 py-3 font-semibold text-white transition hover:bg-forest-hover disabled:cursor-not-allowed disabled:opacity-70"
-          >
-            <LockKeyhole className="h-4 w-4" />
-            {isSubmitting ? 'Placing order…' : isReserving ? 'Reserving stock…' : total === 0 ? 'Place Order' : 'Pay & Place Order'}
-          </button>
+          <OrderActionBar total={total}>
+            <button
+              type="submit"
+              disabled={!pitorSessionReady || isSubmitting || isReserving || isApplyingPromo || promoNeedsApplying || !reservationReady || !checkoutDelivery?.available}
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-forest px-2 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-forest-hover disabled:cursor-not-allowed disabled:opacity-70 sm:text-base"
+            >
+              <LockKeyhole className="size-4 shrink-0" aria-hidden="true" />
+              {isSubmitting ? 'Placing order…' : isReserving ? 'Reserving stock…' : total === 0 ? 'Place Order' : 'Pay & Place Order'}
+            </button>
+          </OrderActionBar>
           <p className="mt-3 text-center text-xs text-gray-500">Your payment information is handled securely.</p>
         </aside>
       </form>

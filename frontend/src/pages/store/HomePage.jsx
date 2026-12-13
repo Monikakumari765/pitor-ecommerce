@@ -63,6 +63,12 @@ export default function HomePage({
 
   useEffect(() => {
     if (location.hash === '#catalog') document.getElementById('catalog')?.scrollIntoView();
+    if (location.hash !== '#store-search') return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById('store-search')?.scrollIntoView({ block: 'start' });
+      searchInputRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [location]);
 
   useEffect(() => {
@@ -145,9 +151,9 @@ export default function HomePage({
         <div className="store-hero-copy">
           <h1 id="hero-title" className="font-serif">Everyday finds.<br /><em>Better living.</em></h1>
           <p>Discover essentials for your home, wardrobe, and everything in between.</p>
-          <a href="#store-search">
+          <Link to="#store-search">
             Explore the shop <ArrowDownRight className="h-5 w-5" aria-hidden="true" />
-          </a>
+          </Link>
         </div>
         <div className="store-hero-art" aria-hidden="true">
           <img
@@ -177,6 +183,7 @@ export default function HomePage({
       >
         <Search aria-hidden="true" className="ml-2 size-5 shrink-0 text-forest" />
         <input
+          id="shop-search-input"
           ref={searchInputRef}
           type="search"
           aria-label="Search products"
@@ -262,7 +269,7 @@ export default function HomePage({
       ) : isLoading ? (
         <ProductGridSkeleton />
       ) : catalogError && products.length === 0 ? null : visibleProducts.length > 0 ? (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 sm:gap-5">
+        <div className="store-catalog-grid">
           {visibleProducts.map((product) => {
             const quantity = cart.find((item) => item.id === product.id)?.quantity ?? 0;
             const stock = product.available_stock ?? 0;
@@ -297,9 +304,9 @@ export default function HomePage({
                     <button
                       type="button"
                       onClick={() => viewProduct(product)}
-                      className="text-left hover:text-forest-hover hover:underline"
+                      className="w-full min-h-[2lh] text-left hover:text-forest-hover hover:underline"
                     >
-                      {product.name}
+                      <span className="store-product-title">{product.name}</span>
                     </button>
                   </h3>
                   <button
@@ -327,7 +334,7 @@ export default function HomePage({
                         {product.preview ? 'Checking availability' : stock > 0 ? `${stock} in stock` : 'Out of stock'}
                       </p>
                     </div>
-                    <div className="mt-2 grid min-h-10 animate-[quick-commerce-fade_.18s_ease-out] motion-reduce:animate-none" key={quantity > 0 ? 'stepper' : 'add'}>
+                    <div className="mt-2 grid min-h-11 animate-[quick-commerce-fade_.18s_ease-out] motion-reduce:animate-none" key={quantity > 0 ? 'stepper' : 'add'}>
                       {quantity > 0 ? (
                         <QuantityStepper name={product.name} quantity={quantity} stock={stock} onChange={(next) => updateQuantity(product.id, next)} />
                       ) : (

@@ -328,7 +328,7 @@ function App() {
           <Link to="/account/product-requests" className="underline-offset-4 hover:underline">My Product Requests</Link>
         </nav>
       </footer>
-      {!shopDialog && <Toast message={toast} />}
+      {!shopDialog && <Toast message={toast} aboveNavigation />}
     </BrowserRouter>
   );
 }

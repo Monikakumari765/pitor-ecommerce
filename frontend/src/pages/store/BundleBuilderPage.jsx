@@ -7,6 +7,8 @@ import { bundleDiscountPaise, bundleDiscountPercent, bundleSize } from '../../ut
 import { formatRupees } from '../../utils/currency';
 import { productMatchesSearch } from '../../utils/productSearch';
 
+const bundleGrid = 'grid grid-cols-2 gap-3 lg:grid-cols-3';
+
 export default function BundleBuilderPage({ products, cart, isLoading, catalogError, onAddBundle }) {
   const [params] = useSearchParams();
   const [selection, select] = useState(() => {
@@ -42,7 +44,7 @@ export default function BundleBuilderPage({ products, cart, isLoading, catalogEr
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-56 pt-6 sm:px-6 md:pb-10 lg:px-8">
+    <main className="bundle-page mx-auto max-w-7xl px-4 pb-10 pt-6 sm:px-6 lg:px-8">
       <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold text-forest hover:underline">
         <ArrowLeft className="size-4" aria-hidden="true" /> Back to the shop
       </Link>
@@ -57,8 +59,8 @@ export default function BundleBuilderPage({ products, cart, isLoading, catalogEr
             Find a product
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} className="mt-1 block w-full rounded-lg border border-warm bg-white px-3 py-2.5" />
           </label>
-          {isLoading ? <ProductGridSkeleton /> : visible.length > 0 ? (
-            <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          {isLoading ? <ProductGridSkeleton gridClassName={bundleGrid} /> : visible.length > 0 ? (
+            <ul className={bundleGrid}>
               {visible.map((product) => {
                 const picked = selectedSkus.includes(product.sku);
                 const available = hasStock(product);
@@ -82,7 +84,7 @@ export default function BundleBuilderPage({ products, cart, isLoading, catalogEr
           ) : !catalogError && <p className="rounded-xl border border-warm bg-white p-5 text-stone-600">{query ? 'No products match your search.' : 'No products are available yet.'}</p>}
         </section>
 
-        <aside aria-labelledby="bundle-tray-title" className="fixed inset-x-0 bottom-0 z-30 max-h-[55dvh] self-start overflow-y-auto rounded-t-xl border border-warm bg-cream p-3 shadow-md sm:p-4 md:sticky md:inset-x-auto md:bottom-auto md:top-24 md:max-h-none md:rounded-xl">
+        <aside aria-labelledby="bundle-tray-title" className="bundle-tray self-start rounded-t-xl border border-warm bg-cream p-3 shadow-md sm:p-4 md:sticky md:top-24 md:rounded-xl">
           <div className="flex items-baseline justify-between gap-2">
             <h2 id="bundle-tray-title" className="font-serif text-xl font-bold text-ink">Your bundle</h2>
             <p className="text-xs font-semibold text-forest" role="status">{selected.length} of {bundleSize} selected</p>
