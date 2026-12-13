@@ -3,7 +3,6 @@ import { ShieldCheck } from 'lucide-react';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { storefrontCategories } from '../data/storefrontCategories';
 import { storefrontInfoTitles } from '../data/storefrontInfo';
-import { bundleDiscountPercent } from '../utils/bundle';
 import { expressDeliveryWindow, FREE_SHIPPING_THRESHOLD } from '../utils/deliveryService';
 import styles from './StoreFooter.module.css';
 
@@ -25,7 +24,7 @@ export default function StoreFooter({ onRequestProduct }) {
           <section aria-label="Pitor">
             <Link to="/#catalog" state={catalogueNavigation} aria-label="Pitor catalogue" className={styles.wordmark}>PITOR</Link>
             <p className={styles.eyebrow}>Editorial Marketplace</p>
-            <p className={styles.story}>A curated e-commerce sanctuary celebrating thoughtful craftsmanship, everyday utility, and mindful living across India—delivered direct to your doorstep.</p>
+            <p className={styles.story}>A curated e-commerce sanctuary celebrating authentic craftsmanship, heirloom materials, and mindful living. Thoughtfully selected pieces direct from trusted studios across India to your doorstep.</p>
             <p className={styles.badge}>
               <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
               <span>100% Verified Curated Pieces</span>
@@ -38,14 +37,14 @@ export default function StoreFooter({ onRequestProduct }) {
               {storefrontCategories.map(({ slug, label }) => (
                 <li key={slug}><Link to={`/?category=${slug}#catalog`} state={catalogueNavigation}>{label}</Link></li>
               ))}
-              <li><Link to="/bundles" state={footerNavigation}>Bundle Builder ({bundleDiscountPercent}% Off)</Link></li>
+              <li><Link to="/bundles" state={footerNavigation}>Build Your Own Bundle</Link></li>
             </ul>
           </nav>
 
           <nav aria-labelledby="footer-discovery">
-            <h2 id="footer-discovery">Storefront Discovery</h2>
+            <h2 id="footer-discovery">Marketplace Discovery</h2>
             <ul className={styles.links}>
-              <li><Link to="/#catalog" state={catalogueNavigation}>Master Catalogue (All Products)</Link></li>
+              <li><Link to="/#catalog" state={catalogueNavigation}>Master Catalogue</Link></li>
               <li><Link to="/?quiz=1" aria-haspopup="dialog">Find Your Match (Style &amp; Size Quiz)</Link></li>
               <li><button type="button" aria-haspopup="dialog" onClick={() => onRequestProduct()}>Request a Product</button></li>
               <li><Link to="/?wishlist=1#catalog" state={catalogueNavigation}>Personal Saved Wishlist</Link></li>
@@ -58,10 +57,14 @@ export default function StoreFooter({ onRequestProduct }) {
             <h2 id="footer-services">Client Services &amp; Policies</h2>
             <ul className={styles.links}>
               {Object.entries(storefrontInfoTitles).map(([slug, label]) => (
-                <li key={slug}><Link to={`/info/${slug}`}>{label}</Link></li>
+                <li key={slug}>
+                  <Link to={`/info/${slug}`} aria-describedby={slug === 'shipping' ? 'footer-shipping-detail' : undefined}>{label}</Link>
+                  {slug === 'shipping' && (
+                    <p id="footer-shipping-detail" className={styles.delivery}>Express in {expressDeliveryWindow} · Free shipping from ₹{FREE_SHIPPING_THRESHOLD}</p>
+                  )}
+                </li>
               ))}
             </ul>
-            <p className={styles.delivery}>Express Hubs deliver in {expressDeliveryWindow} · Free shipping from ₹{FREE_SHIPPING_THRESHOLD}</p>
           </nav>
         </div>
 

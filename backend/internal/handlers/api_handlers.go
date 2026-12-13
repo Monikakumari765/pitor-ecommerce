@@ -32,12 +32,14 @@ type Product struct {
 	SKU               string   `json:"sku"`
 	Name              string   `json:"name"`
 	Category          string   `json:"category"`
+	Brand             string   `json:"brand"`
 	Price             float64  `json:"price"`
 	OriginalPrice     *float64 `json:"original_price"`
 	ImageURL          string   `json:"image_url"`
 	Description       string   `json:"description"`
 	CareNotes         string   `json:"care_notes"`
 	Tags              []string `json:"tags"`
+	Specs             []string `json:"specs"`
 	AvailableStock    int      `json:"available_stock"`
 	ReservedStock     int      `json:"reserved_stock"`
 	AvgRating         float64  `json:"avg_rating"`
@@ -45,8 +47,23 @@ type Product struct {
 	SampleReviewCount int64    `json:"sample_review_count"`
 }
 
+func (product Product) MarshalJSON() ([]byte, error) {
+	type fields Product
+	return json.Marshal(struct {
+		fields
+		Rating      float64 `json:"rating"`
+		ReviewCount int64   `json:"reviewCount"`
+		Stock       int     `json:"stock"`
+	}{
+		fields:      fields(product),
+		Rating:      product.AvgRating,
+		ReviewCount: product.ReviewCount,
+		Stock:       product.AvailableStock,
+	})
+}
+
 const productColumns = `p.id, p.sku, p.name, p.category, p.price, p.original_price, p.image_url,
-	p.description, p.care_notes, p.tags,
+	p.description, p.care_notes, p.tags, p.brand, p.specs,
 	i.available_stock, i.reserved_stock, COALESCE(reviews.avg_rating, 0)::float8 AS avg_rating,
 	COALESCE(reviews.review_count, 0) AS review_count, COALESCE(reviews.sample_review_count, 0)`
 
@@ -257,17 +274,21 @@ func (handlers *APIHandlers) CreateProduct(c *gin.Context) {
 	}
 	defer tx.Rollback(context.Background())
 
-	var productID int
+	product := Product{
+		SKU:            strings.TrimSpace(request.SKU),
+		Name:           strings.TrimSpace(request.Name),
+		Category:       strings.TrimSpace(request.Category),
+		Price:          *request.Price,
+		ImageURL:       strings.TrimSpace(request.ImageURL),
+		AvailableStock: *request.InitialStock,
+		Tags:           []string{},
+	}
 	err = tx.QueryRow(ctx,
 		`INSERT INTO products (sku, name, category, price, image_url)
 		 VALUES ($1, $2, $3, $4, $5)
-		 RETURNING id`,
-		strings.TrimSpace(request.SKU),
-		strings.TrimSpace(request.Name),
-		strings.TrimSpace(request.Category),
-		*request.Price,
-		strings.TrimSpace(request.ImageURL),
-	).Scan(&productID)
+		 RETURNING id, brand, specs`,
+		product.SKU, product.Name, product.Category, product.Price, product.ImageURL,
+	).Scan(&product.ID, &product.Brand, &product.Specs)
 	if err != nil {
 		var pgError *pgconn.PgError
 		if errors.As(err, &pgError) && pgError.Code == "23505" {
@@ -280,18 +301,18 @@ func (handlers *APIHandlers) CreateProduct(c *gin.Context) {
 	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO inventory (product_id, available_stock) VALUES ($1, $2)`,
-		productID, *request.InitialStock,
+		product.ID, product.AvailableStock,
 	); err != nil {
-		c.Error(fmt.Errorf("initialize inventory for product %d: %w", productID, err))
+		c.Error(fmt.Errorf("initialize inventory for product %d: %w", product.ID, err))
 		c.JSON(500, gin.H{"error": "could not create product"})
 		return
 	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO inventory_audit_logs (product_id, change_amount, reason)
 		 VALUES ($1, $2, 'INITIAL_STOCK')`,
-		productID, *request.InitialStock,
+		product.ID, product.AvailableStock,
 	); err != nil {
-		c.Error(fmt.Errorf("record initial stock for product %d: %w", productID, err))
+		c.Error(fmt.Errorf("record initial stock for product %d: %w", product.ID, err))
 		c.JSON(500, gin.H{"error": "could not create product"})
 		return
 	}
@@ -301,16 +322,8 @@ func (handlers *APIHandlers) CreateProduct(c *gin.Context) {
 		return
 	}
 
-	c.JSON(201, gin.H{
-		"id":              productID,
-		"sku":             strings.TrimSpace(request.SKU),
-		"name":            strings.TrimSpace(request.Name),
-		"category":        strings.TrimSpace(request.Category),
-		"price":           *request.Price,
-		"image_url":       strings.TrimSpace(request.ImageURL),
-		"available_stock": *request.InitialStock,
-		"reserved_stock":  0,
-	})
+	product.fillSpecs()
+	c.JSON(201, product)
 }
 
 func (handlers *APIHandlers) CreateReservation(c *gin.Context) {
@@ -405,10 +418,32 @@ func scanProduct(row pgx.CollectableRow) (Product, error) {
 	err := row.Scan(
 		&product.ID, &product.SKU, &product.Name, &product.Category,
 		&product.Price, &product.OriginalPrice, &product.ImageURL, &product.Description, &product.CareNotes, &product.Tags,
+		&product.Brand, &product.Specs,
 		&product.AvailableStock, &product.ReservedStock,
 		&product.AvgRating, &product.ReviewCount, &product.SampleReviewCount,
 	)
-	return product, err
+	if err != nil {
+		return Product{}, err
+	}
+	product.fillSpecs()
+	return product, nil
+}
+
+func (product *Product) fillSpecs() {
+	specs := make([]string, 0, 2)
+	for _, entries := range [][]string{product.Specs, product.Tags, {"Category: " + product.Category, "Item code: " + product.SKU}} {
+		for _, entry := range entries {
+			entry = strings.TrimSpace(entry)
+			if entry == "" || (len(specs) > 0 && specs[0] == entry) {
+				continue
+			}
+			specs = append(specs, entry)
+			if len(specs) == 2 {
+				product.Specs = specs
+				return
+			}
+		}
+	}
 }
 
 func (handlers *APIHandlers) RestockInventory(c *gin.Context) {

@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowDownRight, Heart, ShoppingBag, Grid2X2, Shirt, Lamp, Sparkles, Briefcase } from 'lucide-react';
+import { ArrowDownRight, Heart, Grid2X2, Shirt, Lamp, Sparkles, Briefcase } from 'lucide-react';
 import MatchQuizModal from '../../components/MatchQuizModal';
 import ImageLightboxModal from '../../components/ImageLightboxModal';
-import QuantityStepper from '../../components/QuantityStepper';
+import ProductCard from '../../components/ProductCard';
 import ProductImage from '../../components/ProductImage';
-import ProductImageButton from '../../components/ProductImageButton';
 import ProductGridSkeleton from '../../components/ProductGridSkeleton';
 import StoreSearch from '../../components/StoreSearch';
 import { useWishlist } from '../../hooks/useWishlist';
@@ -169,7 +168,10 @@ export default function HomePage({
     price_desc: (left, right) => right.price - left.price,
     top_rated: (left, right) => right.avg_rating - left.avg_rating || right.review_count - left.review_count,
     stock_asc: (left, right) => left.available_stock - right.available_stock,
-  }[selectedSort] ?? ((left, right) => Number(Boolean(right.description)) - Number(Boolean(left.description)));
+  }[selectedSort] ?? ((left, right) =>
+    Number(Boolean(right.tags?.length)) - Number(Boolean(left.tags?.length)) ||
+    Number(Boolean(right.description)) - Number(Boolean(left.description))
+  );
   visibleProducts.sort(sortProducts);
 
   if (location.state?.resetCatalogSearch && lastCatalogReset !== location.key) {
@@ -333,85 +335,21 @@ export default function HomePage({
         <ProductGridSkeleton />
       ) : catalogError && products.length === 0 ? null : visibleProducts.length > 0 ? (
         <div className="store-catalog-grid">
-          {visibleProducts.map((product) => {
-            const quantity = cart.find((item) => item.id === product.id)?.quantity ?? 0;
-            const stock = product.available_stock ?? 0;
-            const wishlisted = wishlistIds?.has(product.id) ?? false;
-
-            return (
-              <article
-                key={product.id}
-                className="store-card transition-colors duration-200 motion-reduce:transition-none"
-              >
-                <ProductImageButton
-                  product={product}
-                  onEnlarge={(item) => viewProduct(item, setLightboxProduct)}
-                  className="store-card-image"
-                  imageClassName="aspect-square w-full"
-                  showLabel
-                />
-                <button
-                  type="button"
-                  aria-label={`Wishlist ${product.name}`}
-                  aria-pressed={wishlisted}
-                  aria-busy={pendingWishlistProduct === product.id}
-                  disabled={product.preview || !wishlistSynced || pendingWishlistProduct !== null}
-                  onClick={() => void changeWishlist(product.id)}
-                  className="absolute right-2 top-2 rounded-store border border-warm bg-paper p-2 text-gray-600 hover:text-rose-600 disabled:opacity-60 aria-pressed:border-rose-200 aria-pressed:text-rose-600 sm:right-3 sm:top-3"
-                >
-                  <Heart aria-hidden="true" className={`h-5 w-5 ${wishlisted ? 'fill-current' : ''}`} />
-                </button>
-                <div className="store-card-body">
-                  <p className="text-[.7rem] font-semibold tracking-[.075em] text-stone-600 uppercase">{storefrontCategory(product)}</p>
-                  <h3 className="mt-1 font-serif text-base leading-snug font-semibold text-forest sm:text-lg">
-                    <button
-                      type="button"
-                      onClick={() => viewProduct(product)}
-                      className="w-full min-h-[2lh] text-left hover:text-forest-hover hover:underline"
-                    >
-                      <span className="store-product-title">{product.name}</span>
-                    </button>
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => viewProduct(product)}
-                    className="mt-1 self-start text-left text-sm font-medium text-gray-600 hover:text-forest-hover hover:underline"
-                    aria-label={product.preview ? `View details for ${product.name}` : product.review_count > 0
-                      ? `Read reviews for ${product.name}, rated ${Number(product.avg_rating).toFixed(1)} out of 5 from ${product.review_count} reviews`
-                      : `Open reviews for ${product.name}`}
-                  >
-                    <span aria-hidden="true" className="text-gold">★</span>{' '}
-                    {product.preview ? 'View product details' : product.review_count > 0
-                      ? `${Number(product.avg_rating).toFixed(1)} (${product.review_count})`
-                      : 'No reviews yet'}
-                  </button>
-                  {product.sample_review_count > 0 && (
-                    <p className="text-xs text-gray-500">Includes sample reviews</p>
-                  )}
-                  <div className="mt-auto pt-4">
-                    <div className="border-t border-warm pt-3">
-                      <p className="font-semibold text-ink tabular-nums sm:text-lg">
-                        {formatRupees(product.price)}
-                      </p>
-                      <p className={`text-xs ${stock > 0 ? 'text-forest' : 'text-red-700'}`}>
-                        {product.preview ? 'Checking availability' : stock > 0 ? `${stock} in stock` : 'Out of stock'}
-                      </p>
-                    </div>
-                    <div className="mt-2 grid min-h-11 animate-[quick-commerce-fade_.18s_ease-out] motion-reduce:animate-none" key={quantity > 0 ? 'stepper' : 'add'}>
-                      {quantity > 0 ? (
-                        <QuantityStepper name={product.name} quantity={quantity} stock={stock} onChange={(next) => updateQuantity(product.id, next)} />
-                      ) : (
-                        <button type="button" onClick={() => addToCart(product)} disabled={product.preview || stock <= 0} className="store-add !mt-0">
-                          <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          {product.preview ? 'Awaiting stock check' : stock <= 0 ? 'Sold out' : 'Add to cart'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+          {visibleProducts.map((product) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              quantity={cart.find((item) => item.id === product.id)?.quantity ?? 0}
+              wishlisted={wishlistIds.has(product.id)}
+              wishlistBusy={pendingWishlistProduct === product.id}
+              wishlistDisabled={product.preview || !wishlistSynced || pendingWishlistProduct !== null}
+              onToggleWishlist={() => void changeWishlist(product.id)}
+              onEnlarge={(item) => viewProduct(item, setLightboxProduct)}
+              onOpen={() => viewProduct(product)}
+              onAdd={() => addToCart(product)}
+              onChangeQuantity={(next) => updateQuantity(product.id, next)}
+            />
+          ))}
         </div>
       ) : (
         <div className="rounded-store border border-warm bg-paper p-10 text-center text-stone-600">

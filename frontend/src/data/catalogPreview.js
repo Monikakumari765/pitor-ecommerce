@@ -1,3 +1,5 @@
+import { productSpecs } from '../utils/productSpecs.js';
+
 // Snapshot of the seeded catalog for browsing while the catalog API connects.
 // Use live API products for inventory, reviews, and purchases.
 const existingProducts = [
@@ -251,15 +253,157 @@ const boutiqueProducts = [
   }
 ];
 
-export const catalogPreview = [...boutiqueProducts, ...existingProducts].map((product) => ({
-  original_price: null,
-  description: '',
-  care_notes: '',
-  tags: [],
-  avg_rating: 0,
-  review_count: 0,
-  sample_review_count: 0,
-  ...product,
-  id: product.sku,
-  preview: true,
-}));
+// Editorial details and labeled sample review totals mirror the backend seed migrations.
+const legacyEditorial = {
+  'PIT-ELEC-001': {
+    description: "Pocket-sized wireless earbuds for calls, playlists, and the daily commute.",
+    specs: ["Connection: Wireless", "Storage: Charging case"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'PIT-ELEC-002': {
+    description: "A wrist-worn companion for morning walks and keeping up with notifications.",
+    specs: ["Display: Watch face", "Feature: Wrist notifications"],
+    avg_rating: 4,
+    review_count: 2,
+  },
+  'PIT-BAG-001': {
+    description: "A travel backpack with room for a laptop and the things you carry to work.",
+    specs: ["Storage: Laptop compartment", "Access: Front pocket"],
+    avg_rating: 5,
+    review_count: 2,
+  },
+  'PIT-SPO-001': {
+    description: "Light on the foot, these sneakers are made for regular runs and walks.",
+    specs: ["Style: Running sneaker", "Sole: Cushioned"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'PIT-HOME-001': {
+    description: "A compact lamp that gives a reading nook or small desk its own pool of light.",
+    specs: ["Format: Desk lamp", "Use: Task lighting"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'PIT-BEAUTY-001': {
+    description: "A skincare set in compact bottles for building a routine or packing a weekend bag.",
+    specs: ["Format: Skincare kit", "Packaging: Compact bottles"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'ELEC-104': {
+    description: "Over-ear headphones for evening playlists, calls, and unhurried listening.",
+    specs: ["Fit: Over-ear", "Connection: Wireless"],
+    avg_rating: 14 / 3,
+    review_count: 3,
+  },
+  'ELEC-105': {
+    description: "A small mechanical keypad that keeps everyday shortcuts close at hand.",
+    specs: ["Keys: Mechanical", "Control: Rotary knob"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'ELEC-106': {
+    description: "A compact Bluetooth speaker to move from the kitchen counter to the picnic bag.",
+    specs: ["Connection: Bluetooth", "Format: Portable speaker"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'FASH-201': {
+    description: "A foldable canvas tote for library trips, groceries, and weekend packing.",
+    specs: ["Material: Canvas", "Carry: Shoulder handles"],
+    avg_rating: 5,
+    review_count: 3,
+  },
+  'FASH-202': {
+    description: "Square sunglasses with a classic profile for bright afternoons outdoors.",
+    specs: ["Frame: Square silhouette", "Construction: Hinged arms"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'HOME-301': {
+    description: "A glazed ceramic mug with an easy-grip handle for morning chai or coffee.",
+    specs: ["Material: Ceramic", "Finish: Glazed"],
+    avg_rating: 5,
+    review_count: 2,
+  },
+  'HOME-302': {
+    description: "A warm amber-scented candle in a jar for a bedside table or quiet reading corner.",
+    specs: ["Scent: Warm amber", "Vessel: Jar"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'SPORT-401': {
+    description: "A cushioned mat for slow yoga, stretching, and everyday floor exercises.",
+    specs: ["Surface: Cushioned", "Storage: Roll-up"],
+    avg_rating: 14 / 3,
+    review_count: 3,
+  },
+  'SPORT-402': {
+    description: "A pair of dumbbells with grip handles for compact home workouts.",
+    specs: ["Set: Two dumbbells", "Shape: Flat-sided"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'SPORT-403': {
+    description: "A steel vacuum bottle sized for commutes, walks, and a backpack bottle pocket.",
+    specs: ["Material: Steel", "Insulation: Vacuum"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'CARE-501': {
+    description: "A lightweight daily face serum in a dropper bottle for layering under moisturiser.",
+    specs: ["Format: Face serum", "Applicator: Dropper"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'CARE-502': {
+    description: "A daily sunscreen in a portable tube for your morning routine.",
+    specs: ["Format: Sunscreen", "Packaging: Tube"],
+    avg_rating: 4,
+    review_count: 2,
+  },
+  'BOOK-601': {
+    description: "A lined notebook with a spiral binding that lies flat on a desk.",
+    specs: ["Binding: Spiral", "Pages: Ruled"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'BOOK-602': {
+    description: "An everyday pen for notes, lists, and a few pages of handwriting.",
+    specs: ["Format: Writing pen", "Use: Everyday handwriting"],
+    avg_rating: 4.5,
+    review_count: 2,
+  },
+  'BOOK-603': {
+    description: "A selection of books for a quiet weekend or the daily commute.",
+    specs: ["Format: Book set", "Use: Leisure reading"],
+    avg_rating: 5,
+    review_count: 2,
+  },
+};
+
+export const catalogPreview = [...boutiqueProducts, ...existingProducts].map((product) => {
+  const listing = {
+    original_price: null,
+    description: '',
+    care_notes: '',
+    tags: [],
+    brand: 'Pitor Studio',
+    avg_rating: 0,
+    review_count: 0,
+    ...product,
+    ...legacyEditorial[product.sku],
+  };
+
+  return {
+    ...listing,
+    specs: productSpecs(listing),
+    stock: listing.available_stock,
+    rating: listing.avg_rating,
+    reviewCount: listing.review_count,
+    sample_review_count: listing.review_count,
+    id: product.sku,
+    preview: true,
+  };
+});

@@ -1,0 +1,242 @@
+.card {
+  --product-paper: #fff;
+  --product-border: #eae6dd;
+  --product-divider: #f0ede6;
+  --product-ink: #1a1d1a;
+  --product-copy: #5f625e;
+  --product-muted: #6e706c;
+  --product-spec: #f4f0e8;
+  --product-spec-text: #4a4842;
+  --product-tax: #7a7c78;
+  --product-original: #8e908c;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  min-width: 0;
+  height: 100%;
+  border: 1px solid var(--product-border);
+  border-radius: 6px;
+  background: var(--product-paper);
+  color: var(--product-ink);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+:global([data-theme='dark']) .card {
+  --product-paper: var(--surface-paper);
+  --product-border: var(--border-warm);
+  --product-divider: var(--border-warm);
+  --product-ink: var(--text-ink);
+  --product-copy: var(--text-muted);
+  --product-muted: var(--text-muted);
+  --product-spec: var(--surface-parchment);
+  --product-spec-text: var(--text-ink);
+  --product-tax: var(--text-muted);
+  --product-original: var(--text-muted);
+}
+
+.card:is(:hover, :focus-within) {
+  border-color: var(--card-border-hover);
+  box-shadow: 0 8px 22px rgb(22 43 32 / 9%);
+}
+
+.media {
+  position: relative;
+  border-bottom: 1px solid var(--product-divider);
+}
+
+.imageButton {
+  width: 100%;
+  border-radius: 5px 5px 0 0;
+}
+
+.stock {
+  position: absolute;
+  bottom: .5rem;
+  left: .5rem;
+  max-width: calc(100% - 44px);
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: .6875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.inStock { background: #e8f3ec; color: #1d4d32; }
+.lowStock { background: #9a5b13; color: #fff; }
+.unavailable { background: var(--product-spec); color: var(--product-spec-text); }
+
+.wishlist {
+  position: absolute;
+  inset: .45rem .45rem auto auto;
+  display: grid;
+  min-width: 36px;
+  min-height: 36px;
+  place-items: center;
+  border: 1px solid var(--product-border);
+  border-radius: 50%;
+  background: var(--product-paper);
+  color: var(--product-muted);
+  cursor: pointer;
+}
+
+.wishlist:is(:hover, [aria-pressed='true']) { color: var(--color-rose-600); }
+.wishlist:disabled { opacity: .65; cursor: default; }
+
+@media (width < 80rem), (pointer: coarse) {
+  .wishlist { min-width: 44px; min-height: 44px; }
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: clamp(10px, 5cqi, 16px);
+  overflow-wrap: anywhere;
+}
+
+.metadata {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 0;
+  color: var(--product-muted);
+  font-size: 12px;
+}
+
+.brand,
+.rating {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.brand { min-width: 0; }
+.brand svg { flex: none; }
+.brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.rating {
+  flex: none;
+  justify-content: flex-end;
+  color: var(--product-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.star { color: #c59b27; }
+
+.title {
+  color: var(--product-ink);
+  font: 600 18px/1.22 Georgia, "Playfair Display", serif;
+}
+
+.title button { width: 100%; min-height: 2lh; text-align: left; cursor: pointer; }
+.title button:hover, .rating:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.title span,
+.description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.description {
+  margin-top: 6px;
+  color: var(--product-copy);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.sample {
+  margin-top: 5px;
+  color: var(--product-muted);
+  font-size: 10px;
+}
+
+.specs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 14px 0;
+}
+
+.specs li {
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: var(--product-spec);
+  color: var(--product-spec-text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--product-divider);
+}
+
+.pricing { flex: 1; min-width: 0; }
+
+.prices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.price { font: 700 17px/1.2 Georgia, "Playfair Display", serif; }
+.originalPrice { color: var(--product-original); font-size: 12px; }
+
+.tax {
+  margin-top: 3px;
+  color: var(--product-tax);
+  font-size: 9.5px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.action { flex: none; }
+
+.add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 9px 14px;
+  border-radius: 4px;
+  background: #1d1e19;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.add svg { flex: none; }
+.add:hover:enabled { background: #2e352d; }
+.add:disabled { background: var(--product-spec); color: var(--product-muted); cursor: default; }
+
+@container (width < 216px) {
+  .pricing { flex-basis: 100%; }
+  .action { width: 100%; }
+}
+
+@container (width < 154px) {
+  .rating { font-size: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+}

@@ -94,6 +94,7 @@ func runMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 		"008_order_shipping_fee.sql",
 		"009_boutique_catalog.sql",
 		"010_product_requests.sql",
+		"011_product_card_metadata.sql",
 	} {
 		if err := runMigration(ctx, pool, migration); err != nil {
 			return err

@@ -14,6 +14,7 @@ import DeliveryLocationModal from './components/DeliveryLocationModal';
 import QuickCartDrawer from './components/QuickCartDrawer';
 import ProductRequestModal from './components/ProductRequestModal';
 import StoreFooter from './components/StoreFooter';
+import NewsletterSignup from './components/NewsletterSignup';
 import HomePage from './pages/store/HomePage';
 import BundleBuilderPage from './pages/store/BundleBuilderPage';
 import CartPage from './pages/store/CartPage';
@@ -332,6 +333,7 @@ function App() {
           />
         } />
       </Routes>
+      <NewsletterSignup accountEmail={displayUser?.email} notify={notify} />
       <StoreFooter onRequestProduct={openProductRequest} />
       {!shopDialog && <Toast message={toast} aboveNavigation />}
     </BrowserRouter>

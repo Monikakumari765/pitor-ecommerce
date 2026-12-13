@@ -83,27 +83,31 @@ function StoreFaq({ onRequestProduct }) {
   );
 }
 
-function PrivacyAndTerms() {
+function PrivacyInfo() {
   return (
-    <>
-      <section>
-        <h2>Privacy Policy</h2>
-        <p>Pitor uses the account and contact details you provide for sign-in, orders, and product requests. Delivery details are used to fulfil orders. The delivery checker sends your pincode to the Postal PIN Code API to determine the service tier.</p>
-        <p>Your browser stores shopping preferences, including saved items and recent searches. You can clear recent searches from the search dropdown and manage your saved items from your wishlist.</p>
-      </section>
-      <section>
-        <h2>Terms of Service</h2>
-        <p>Product prices are displayed in Indian rupees. Availability, discounts, and delivery charges are reflected in the order summary. Review the items, delivery address, and payable total before placing your order.</p>
-        <p>Live online payments are handled through Razorpay Checkout. Use <Link className={textLink} to="/orders">My Orders</Link> to check order status and read the <Link className={textLink} to="/info/returns">returns and exchanges page</Link> for the return window.</p>
-      </section>
-    </>
+    <section>
+      <h2>How Pitor uses your information</h2>
+      <p>Pitor uses the account and contact details you provide for sign-in, orders, and product requests. Delivery details are used to fulfil orders. The delivery checker sends your pincode to the Postal PIN Code API to determine the service tier.</p>
+      <p>Your browser stores shopping preferences, including saved items and recent searches. You can clear recent searches from the search dropdown and manage your saved items from your wishlist.</p>
+    </section>
+  );
+}
+
+function TermsInfo() {
+  return (
+    <section>
+      <h2>Orders and payments</h2>
+      <p>Product prices are displayed in Indian rupees. Availability, discounts, and delivery charges are reflected in the order summary. Review the items, delivery address, and payable total before placing your order.</p>
+      <p>Live online payments are handled through Razorpay Checkout. Use <Link className={textLink} to="/orders">My Orders</Link> to check order status and read the <Link className={textLink} to="/info/returns">returns and exchanges page</Link> for the return window.</p>
+    </section>
   );
 }
 
 export default function StoreInfoPage({ onChooseLocation, onRequestProduct }) {
   const { topic } = useParams();
+  const combinedPolicies = topic === 'privacy-and-terms';
   const knownTopic = Object.hasOwn(storefrontInfoTitles, topic);
-  const title = knownTopic ? storefrontInfoTitles[topic] : 'Page not found';
+  const title = combinedPolicies ? 'Privacy Policy & Terms of Service' : knownTopic ? storefrontInfoTitles[topic] : 'Page not found';
   const headingRef = useRef(null);
 
   useEffect(() => {
@@ -122,8 +126,9 @@ export default function StoreInfoPage({ onChooseLocation, onRequestProduct }) {
         {topic === 'shipping' && <ShippingInfo onChooseLocation={onChooseLocation} />}
         {topic === 'returns' && <ReturnsInfo />}
         {topic === 'faq' && <StoreFaq onRequestProduct={onRequestProduct} />}
-        {topic === 'privacy-and-terms' && <PrivacyAndTerms />}
-        {!knownTopic && <p>Browse the catalogue or choose a service page from the footer.</p>}
+        {(topic === 'privacy' || combinedPolicies) && <PrivacyInfo />}
+        {(topic === 'terms' || combinedPolicies) && <TermsInfo />}
+        {!knownTopic && !combinedPolicies && <p>Browse the catalogue or choose a service page from the footer.</p>}
       </div>
       <Link to="/#catalog" state={{ resetCatalogSearch: true }} className={`mt-5 inline-flex items-center gap-2 ${textLink}`}>
         <ArrowLeft className="size-4" aria-hidden="true" /> Browse the catalogue
