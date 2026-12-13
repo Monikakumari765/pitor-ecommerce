@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { useAuthSession } from './auth/useAuthSession';
+import { useAuth } from './auth/AuthContext';
 import Toast from './components/Toast';
 import RequireSignIn from './components/RequireSignIn';
 import { useCart } from './hooks/useCart';
@@ -33,10 +33,12 @@ const emptyProducts = [];
 
 function App() {
   const {
-    user: authUser, ready: authReady,
-    googleRedirect, checkingGoogleRedirect, clearGoogleRedirect, signInWithGoogle, signInWithPitor, logout,
-  } = useAuthSession();
-  const accountAccess = { user: authUser, ready: authReady };
+    user, authLoading, isAuthenticated,
+    logout,
+  } = useAuth();
+  const authReady = !authLoading;
+  const authUser = isAuthenticated ? user : null;
+  const accountAccess = { authLoading, isAuthenticated };
   const [toast, notify] = useToast();
   const deliveryAccount = deliveryStorageScope(authUser, authReady);
   const [delivery, selectDeliveryZone] = useDeliveryZone(deliveryAccount);
@@ -153,8 +155,6 @@ function App() {
         onChooseLocation={() => setShopDialog('location')}
         onOpenCart={() => setShopDialog('cart')}
         onRequestProduct={openProductRequest}
-        authUser={authUser}
-        authReady={authReady}
         onLogout={handleLogout}
       />
       {isChoosingLocation && (
@@ -270,16 +270,18 @@ function App() {
         <Route
           path="/checkout"
           element={
-            <CheckoutPage
-              authUser={authUser}
-              accountScope={deliveryAccount}
-              deliveryZone={deliveryZone}
-              localDeliveryAddresses={addressBook.addresses}
-              cart={cart}
-              bundles={bundles}
-              clearCart={clearCart}
-              notify={notify}
-            />
+            <RequireSignIn {...accountAccess} allowGuests>
+              <CheckoutPage
+                authUser={authUser}
+                accountScope={deliveryAccount}
+                deliveryZone={deliveryZone}
+                localDeliveryAddresses={addressBook.addresses}
+                cart={cart}
+                bundles={bundles}
+                clearCart={clearCart}
+                notify={notify}
+              />
+            </RequireSignIn>
           }
         />
         <Route
@@ -296,7 +298,11 @@ function App() {
         <Route path="/orders" element={<Navigate to="/account/orders" replace />} />
         <Route
           path="/account/product-requests"
-          element={<ProductRequestsPage key={deliveryAccount} {...productRequests} onRequestProduct={openProductRequest} />}
+          element={
+            <RequireSignIn {...accountAccess} allowGuests>
+              <ProductRequestsPage key={deliveryAccount} {...productRequests} onRequestProduct={openProductRequest} />
+            </RequireSignIn>
+          }
         />
         <Route
           path="/info/:topic"
@@ -326,11 +332,6 @@ function App() {
         />
         <Route path="/login" element={
           <LoginPage
-            onAuthenticated={signInWithPitor}
-            onGoogleSignIn={signInWithGoogle}
-            googleRedirect={googleRedirect}
-            checkingGoogleRedirect={checkingGoogleRedirect}
-            clearGoogleRedirect={clearGoogleRedirect}
             notify={notify}
           />
         } />

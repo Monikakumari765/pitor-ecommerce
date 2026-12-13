@@ -287,6 +287,7 @@ export default function CheckoutPage({
     try {
       const customer = { name: shipping.fullName, email: shipping.email, phone: shipping.phone.trim() };
       const ownerEmail = authUser?.email || customer.email;
+      const firebaseUid = authUser?.provider === 'google' ? authUser.uid : undefined;
       const address = {
         address: shipping.address.trim(), city: shipping.city.trim(), postal_code: postalCode, phone: customer.phone,
         email: customer.email.toLowerCase() !== ownerEmail.toLowerCase() ? customer.email : undefined,
@@ -306,7 +307,7 @@ export default function CheckoutPage({
         items,
         customer_name: customer.name,
         customer_email: ownerEmail,
-        firebaseUid: authUser?.uid,
+        firebaseUid,
         delivery_address: address,
         delivery_eta: delivery.expressAvailable ? expressDeliveryWindow : standardDeliveryWindow,
         delivery_tier: delivery.badge,
@@ -318,7 +319,7 @@ export default function CheckoutPage({
         bundle_product_ids: bundles?.length ? bundles : undefined,
         customer_name: customer.name,
         customer_email: ownerEmail,
-        firebaseUid: authUser?.uid,
+        firebaseUid,
         shipping_address: address,
         delivery_eta: orderDetails.delivery_eta,
         items: items.map(({ product_id, quantity }) => ({ product_id, quantity })),

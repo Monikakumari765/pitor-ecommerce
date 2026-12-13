@@ -1,6 +1,6 @@
 export function deliveryStorageScope(user, ready) {
   if (!ready) return null;
-  if (user?.uid) return `firebase:${user.uid}`;
+  if (user?.uid && user.provider !== 'password') return `firebase:${user.uid}`;
   if (user?.id) return `pitor:${user.id}`;
   return 'guest';
 }

@@ -1,11 +1,13 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Heart, ChevronDown, Home, ShoppingBag, User, LayoutDashboard, LogOut, Package, MapPin, Moon, Sun, List, Plus, Search } from 'lucide-react';
+import { useAuth } from '../auth/AuthContext';
 import { useColorTheme } from '../hooks/useColorTheme';
 
 const menuItem = 'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-cream';
 
-function AccountMenu({ user, ready, mobile = false, onLogout, onRequestProduct }) {
+function AccountMenu({ mobile = false, onLogout, onRequestProduct }) {
+  const { user, authLoading, isAuthenticated } = useAuth();
   const [open, setOpen] = useState(false);
   const menu = useRef(null);
   const trigger = useRef(null);
@@ -35,7 +37,7 @@ function AccountMenu({ user, ready, mobile = false, onLogout, onRequestProduct }
   const signInState = location.pathname === '/login' ? location.state : { from: location.pathname + location.search + location.hash };
   if (!user) {
     const icon = <User className="size-5 shrink-0" aria-hidden="true" />;
-    if (!ready) return mobile ? <button type="button" disabled className="store-mobile-link">{icon}Account</button> : null;
+    if (authLoading) return mobile ? <button type="button" disabled className="store-mobile-link">{icon}Account</button> : null;
     return (
       <Link to="/login" state={signInState} className={mobile ? 'store-mobile-link' : 'hidden items-center gap-1.5 hover:text-forest md:flex'} aria-current={location.pathname === '/login' ? 'page' : undefined}>
         {icon}
@@ -68,7 +70,7 @@ function AccountMenu({ user, ready, mobile = false, onLogout, onRequestProduct }
       {open && (
         <div id={id} className={`store-account-menu absolute w-52 max-w-[calc(100vw-2rem)] rounded-store border border-warm bg-paper p-1.5 text-sm text-ink shadow-md ${mobile ? 'right-0 bottom-full mb-2' : 'top-full right-0 mt-2'}`}>
           <p className="truncate px-3 py-2 text-xs font-semibold text-stone-600">{name}</p>
-          {mobile && user.role === 'ADMIN' && <Link to="/admin" onClick={() => setOpen(false)} className={menuItem}><LayoutDashboard className="size-4 shrink-0" aria-hidden="true" /> Admin dashboard</Link>}
+          {mobile && isAuthenticated && user.role === 'ADMIN' && <Link to="/admin" onClick={() => setOpen(false)} className={menuItem}><LayoutDashboard className="size-4 shrink-0" aria-hidden="true" /> Admin dashboard</Link>}
           <Link to="/account/orders" aria-current={location.pathname === '/account/orders' ? 'page' : undefined} onClick={() => setOpen(false)} className={menuItem}><Package className="size-4 shrink-0" aria-hidden="true" /> My Orders</Link>
           <Link to="/?wishlist=1#catalog" onClick={() => setOpen(false)} className={menuItem}><Heart className="size-4 shrink-0" aria-hidden="true" /> Wishlist</Link>
           <Link to="/account/product-requests" onClick={() => setOpen(false)} className={menuItem}><List className="size-4 shrink-0" aria-hidden="true" /> My Product Requests</Link>
@@ -77,7 +79,7 @@ function AccountMenu({ user, ready, mobile = false, onLogout, onRequestProduct }
             trigger.current?.focus();
             onRequestProduct();
           }} className={menuItem}><Plus className="size-4 shrink-0" aria-hidden="true" /> Request a Product</button>
-          <button type="button" onClick={() => { setOpen(false); void onLogout(); }} className={menuItem}><LogOut className="size-4 shrink-0" aria-hidden="true" /> Logout</button>
+          <button type="button" onClick={() => { setOpen(false); void onLogout(); }} className={menuItem}><LogOut className="size-4 shrink-0" aria-hidden="true" /> Sign Out</button>
         </div>
       )}
     </div>
@@ -86,8 +88,6 @@ function AccountMenu({ user, ready, mobile = false, onLogout, onRequestProduct }
 
 export default function Navbar({
   cartCount = 0,
-  authUser,
-  authReady,
   onLogout,
   deliveryZone,
   onChooseLocation,
@@ -95,8 +95,9 @@ export default function Navbar({
   onRequestProduct,
 }) {
   const location = useLocation();
+  const { user, isAuthenticated } = useAuth();
   const { isDark, toggleTheme } = useColorTheme();
-  const accountProps = { user: authUser, ready: authReady, onLogout, onRequestProduct };
+  const accountProps = { onLogout, onRequestProduct };
   const cartLabel = `Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`;
   const displayedCount = cartCount > 99 ? '99+' : cartCount;
   const searchActive = location.pathname === '/' && location.hash === '#store-search';
@@ -127,7 +128,7 @@ export default function Navbar({
             <button type="button" aria-label="Dark mode" aria-pressed={isDark} title={isDark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme} className="store-theme-toggle">
               {isDark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
             </button>
-            {authUser?.role === 'ADMIN' && <Link to="/admin" aria-label="Admin dashboard" className="hidden items-center gap-1.5 hover:text-forest md:flex">
+            {isAuthenticated && user?.role === 'ADMIN' && <Link to="/admin" aria-label="Admin dashboard" className="hidden items-center gap-1.5 hover:text-forest md:flex">
               <LayoutDashboard className="size-4" aria-hidden="true" />
               <span>Admin</span>
             </Link>}

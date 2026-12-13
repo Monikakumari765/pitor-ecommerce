@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { browserLocalPersistence, getAuth, GoogleAuthProvider, setPersistence } from 'firebase/auth';
 
 function trimmedEnv(value) {
   return typeof value === 'string' ? value.trim() || undefined : undefined;
@@ -27,5 +27,20 @@ export const hasFirebaseApiKey = Boolean(config.apiKey);
 export const firebaseAuth = config.apiKey && config.projectId && config.appId && /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/.test(authDomain || '')
   ? getAuth(initializeApp(config))
   : null;
+
+async function enableLocalPersistence(auth) {
+  if (!auth) return;
+  try {
+    // Check storage before Firebase moves an existing session to it.
+    const key = 'pitor_firebase_persistence_check';
+    localStorage.setItem(key, '1');
+    localStorage.removeItem(key);
+    await setPersistence(auth, browserLocalPersistence);
+  } catch {
+    // Restoration can continue when the browser restricts persistent storage.
+  }
+}
+
+export const firebasePersistenceReady = enableLocalPersistence(firebaseAuth);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

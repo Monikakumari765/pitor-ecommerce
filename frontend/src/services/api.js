@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { firebaseAuth } from '../auth/firebase';
-import { deliveryStorageScope, readDeliveryStorage } from '../utils/deliveryLocation';
+import { readAuthSession, saveFirebaseSessionToken } from '../auth/sessionStorage';
+import { deliveryStorageScope } from '../utils/deliveryLocation';
 
 export const apiBase = import.meta.env.MODE === 'vercel'
   ? '/api'
@@ -12,27 +13,24 @@ api.interceptors.request.use(async (config) => {
   if (config.skipAccount || config.accountScope === 'guest') return config;
 
   const firebaseUser = firebaseAuth?.currentUser;
+  const cached = !firebaseUser ? readAuthSession() : null;
+  const account = firebaseUser || (cached?.provider === 'password' ? cached : null);
   if (config.accountScope) {
-    const user = firebaseUser || readDeliveryStorage('pitor_user', null);
-    if (deliveryStorageScope(user, true) !== config.accountScope) {
+    if (deliveryStorageScope(account, true) !== config.accountScope) {
       throw new Error('Your signed-in account changed. Try again.');
     }
   }
 
-  const token = firebaseUser ? await firebaseUser.getIdToken() : readPasswordToken();
+  const token = firebaseUser ? await firebaseUser.getIdToken() : account?.token;
+  if (firebaseUser) {
+    if (firebaseAuth.currentUser?.uid !== firebaseUser.uid) throw new Error('Your signed-in account changed. Try again.');
+    saveFirebaseSessionToken(firebaseUser.uid, token);
+  }
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
-
-function readPasswordToken() {
-  try {
-    return readDeliveryStorage('pitor_user', null)?.uid ? null : localStorage.getItem('pitor_token');
-  } catch {
-    return null;
-  }
-}
 
 export async function loginUser(credentials) {
   const { data } = await api.post('/auth/login', credentials, { skipAccount: true });

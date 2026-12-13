@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getRedirectResult, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'firebase/auth';
 import { fetchGoogleAccount } from '../services/api';
-import { firebaseAuth, googleProvider } from './firebase';
+import { firebaseAuth, firebasePersistenceReady, googleProvider } from './firebase';
+import { clearAuthSession, passwordSession, readAuthSession, saveAuthSession, saveFirebaseSessionToken } from './sessionStorage';
 
 const googleRedirectKey = 'pitor_google_redirect';
 
@@ -22,48 +23,12 @@ function writeGoogleRedirect(destination) {
   }
 }
 
-function readSession() {
-  try {
-    const token = localStorage.getItem('pitor_token');
-    const user = JSON.parse(localStorage.getItem('pitor_user') || 'null');
-    if (!token || !user) return null;
-
-    // The backend still verifies the signature and expiry for every protected request.
-    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    const claims = JSON.parse(atob(payload));
-    if (claims.user_id === user.id && claims.exp > Date.now() / 1000) return user.uid ? null : passwordUser(user);
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function forgetSession() {
-  try {
-    localStorage.removeItem('pitor_token');
-    localStorage.removeItem('pitor_user');
-  } catch {
-    // Clearing a cached Pitor session is best effort when browser storage is blocked.
-  }
-}
-
-function passwordUser(user) {
-  return { ...user, displayName: user.displayName || user.name, provider: 'password' };
-}
-
-function saveSession({ token, user }) {
-  const account = passwordUser(user);
-  localStorage.setItem('pitor_token', token);
-  localStorage.setItem('pitor_user', JSON.stringify(account));
-  return account;
-}
-
 function googleProfile(user) {
   return {
     uid: user.uid,
     displayName: user.displayName || user.email || 'Google user',
     email: user.email,
-    photoURL: user.photoURL,
+    photoURL: user.photoURL ?? null,
     phoneNumber: user.phoneNumber,
     provider: 'google',
     role: 'CUSTOMER',
@@ -71,23 +36,31 @@ function googleProfile(user) {
 }
 
 export function useAuthSession() {
-  const [user, setUser] = useState(readSession);
-  const [ready, setReady] = useState(!firebaseAuth);
+  const [user, setUser] = useState(readAuthSession);
+  const [waitingForFirebase, setWaitingForFirebase] = useState(true);
   const [redirectDestination] = useState(readGoogleRedirect);
-  const [checkingGoogleRedirect, setCheckingGoogleRedirect] = useState(redirectDestination !== null);
+  const [checkingGoogleRedirect, setCheckingGoogleRedirect] = useState(Boolean(firebaseAuth));
   const [googleRedirect, setGoogleRedirect] = useState(null);
   const clearGoogleRedirect = useCallback(() => setGoogleRedirect(null), []);
   const redirectResult = useRef(null);
-  const initialUser = useRef(user);
   const interactive = useRef(false);
 
+  const authLoading = waitingForFirebase || checkingGoogleRedirect;
+  const isAuthenticated = Boolean(user) && !authLoading;
+
   const acceptGoogleUser = useCallback((firebaseUser) => {
-    forgetSession();
-    const profile = googleProfile(firebaseUser);
-    setUser((current) => current?.uid === profile.uid && current.id
+    const cached = readAuthSession();
+    const matchingProfile = cached?.provider === 'google' && cached.uid === firebaseUser.uid ? cached : null;
+    const profile = {
+      ...googleProfile(firebaseUser),
+      id: matchingProfile?.id,
+      role: matchingProfile?.role ?? 'CUSTOMER',
+      token: matchingProfile?.token ?? null,
+    };
+    saveAuthSession(profile);
+    setUser((current) => current?.provider === 'google' && current.uid === profile.uid && current.id
       ? { ...profile, id: current.id, role: current.role }
       : profile);
-    setReady(true);
     return profile;
   }, []);
 
@@ -98,10 +71,10 @@ export function useAuthSession() {
     async function completeRedirect() {
       try {
         // Reuse the result if React restarts the effect during development.
-        redirectResult.current ??= getRedirectResult(firebaseAuth);
+        redirectResult.current ??= firebasePersistenceReady.then(() => getRedirectResult(firebaseAuth));
         const result = await redirectResult.current;
         const firebaseUser = result?.user ?? (redirectDestination !== null ? firebaseAuth.currentUser : null);
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || interactive.current) return;
         if (firebaseUser) {
           const profile = acceptGoogleUser(firebaseUser);
           setGoogleRedirect({ user: profile, destination: redirectDestination ?? undefined });
@@ -127,41 +100,64 @@ export function useAuthSession() {
   }, [acceptGoogleUser, redirectDestination]);
 
   useEffect(() => {
-    if (!firebaseAuth) {
-      if (!initialUser.current) forgetSession();
-      return undefined;
+    function restorePassword() {
+      const saved = readAuthSession();
+      if (saved?.provider === 'password') {
+        saveAuthSession(saved);
+        setUser(saved);
+      } else {
+        setUser(null);
+      }
     }
+
+    if (!firebaseAuth) {
+      let active = true;
+      queueMicrotask(() => {
+        if (!active) return;
+        restorePassword();
+        setWaitingForFirebase(false);
+      });
+      return () => { active = false; };
+    }
+
     if (checkingGoogleRedirect) return undefined;
     return onAuthStateChanged(firebaseAuth, (firebaseUser) => {
-      if (interactive.current) return;
-      if (firebaseUser) {
-        acceptGoogleUser(firebaseUser);
-      } else {
-        const cached = readSession();
-        if (!cached) forgetSession();
-        setUser(cached);
+      if (!interactive.current) {
+        if (firebaseUser) {
+          acceptGoogleUser(firebaseUser);
+        } else {
+          if (readAuthSession()?.provider === 'google') clearAuthSession();
+          restorePassword();
+        }
       }
-      setReady(true);
+      setWaitingForFirebase(false);
     });
   }, [acceptGoogleUser, checkingGoogleRedirect]);
 
-  const googleUID = user?.uid;
+  const googleUID = user?.provider === 'google' ? user.uid : null;
   useEffect(() => {
     const firebaseUser = firebaseAuth?.currentUser;
-    if (!googleUID || firebaseUser?.uid !== googleUID) return undefined;
+    if (authLoading || !googleUID || firebaseUser?.uid !== googleUID) return undefined;
 
     // Existing features such as review editing can use the numeric account ID when available.
     const controller = new AbortController();
     firebaseUser.getIdToken()
-      .then((token) => fetchGoogleAccount(token, controller.signal))
+      .then((token) => {
+        if (controller.signal.aborted || firebaseAuth.currentUser?.uid !== googleUID) return null;
+        saveFirebaseSessionToken(googleUID, token);
+        return fetchGoogleAccount(token, controller.signal);
+      })
       .then((account) => {
-        if (!controller.signal.aborted && account?.id > 0) {
-          setUser((current) => current?.uid === googleUID ? { ...current, id: account.id, role: account.role } : current);
-        }
+        if (controller.signal.aborted || !(account?.id > 0) || firebaseAuth.currentUser?.uid !== googleUID) return;
+        const current = readAuthSession();
+        if (current?.provider !== 'google' || current.uid !== googleUID) return;
+        const profile = { ...current, id: account.id, role: account.role };
+        saveAuthSession(profile);
+        setUser(profile);
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [googleUID]);
+  }, [authLoading, googleUID]);
 
   async function signInWithGoogle(destination) {
     if (!firebaseAuth) throw new Error('Google sign-in is not configured.');
@@ -185,25 +181,36 @@ export function useAuthSession() {
       return acceptGoogleUser(firebaseUser);
     } finally {
       interactive.current = false;
-      setReady(true);
     }
   }
 
   async function signInWithPitor(session) {
     if (firebaseAuth?.currentUser) await signOut(firebaseAuth);
-    const account = saveSession(session);
+    const account = passwordSession(session.user, session.token);
+    saveAuthSession(account);
     setUser(account);
     return account;
   }
 
   async function logout() {
-    if (firebaseAuth?.currentUser) await signOut(firebaseAuth);
-    forgetSession();
-    setUser(null);
+    interactive.current = true;
+    try {
+      if (firebaseAuth) {
+        await firebasePersistenceReady;
+        if (firebaseAuth.currentUser || readAuthSession()?.provider === 'google') {
+          await signOut(firebaseAuth);
+        }
+      }
+      clearAuthSession();
+      setGoogleRedirect(null);
+      setUser(null);
+    } finally {
+      interactive.current = false;
+    }
   }
 
   return {
-    user, ready,
+    user, authLoading, isAuthenticated,
     googleRedirect, checkingGoogleRedirect, clearGoogleRedirect, signInWithGoogle, signInWithPitor, logout,
   };
 }

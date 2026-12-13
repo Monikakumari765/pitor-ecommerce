@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthContext';
 import { firebaseAuth, hasFirebaseApiKey } from '../../auth/firebase';
+import { AuthLoading } from '../../components/RequireSignIn';
 import { loginUser, registerUser } from '../../services/api';
 import styles from './LoginPage.module.css';
 
@@ -28,7 +30,25 @@ function googleSignInMessage(error) {
   return `Google sign-in failed (${code}). ${detail}`;
 }
 
-export default function LoginPage({ onAuthenticated, onGoogleSignIn, googleRedirect, checkingGoogleRedirect, clearGoogleRedirect, notify }) {
+function destinationOrHome(destination, fallback = '/') {
+  if (typeof destination !== 'string' || !destination.startsWith('/') || destination.includes('\\')) return fallback;
+  try {
+    const url = new URL(destination, window.location.origin);
+    const path = decodeURIComponent(url.pathname).replace(/\/+$/, '').toLowerCase();
+    if (url.origin === window.location.origin && path !== '/login') {
+      return url.pathname + url.search + url.hash;
+    }
+  } catch {
+    // A malformed destination falls back to the store.
+  }
+  return fallback;
+}
+
+export default function LoginPage({ notify }) {
+  const {
+    authLoading, isAuthenticated, signInWithPitor, signInWithGoogle,
+    googleRedirect, checkingGoogleRedirect, clearGoogleRedirect,
+  } = useAuth();
   const id = useId();
   const [mode, setMode] = useState('login');
   const [name, setName] = useState('');
@@ -41,7 +61,7 @@ export default function LoginPage({ onAuthenticated, onGoogleSignIn, googleRedir
   const isSubmitting = pending !== null || checkingGoogleRedirect;
   const navigate = useNavigate();
   const destination = useLocation().state?.from;
-  const handledGoogleRedirect = useRef(null);
+  const redirected = useRef(false);
   const visibleError = error ?? (googleRedirect?.error ? googleSignInMessage(googleRedirect.error) : '');
 
   function chooseMode(nextMode) {
@@ -67,27 +87,28 @@ export default function LoginPage({ onAuthenticated, onGoogleSignIn, googleRedir
   }
 
   const finish = useCallback((user, requestedDestination = destination) => {
+    redirected.current = true;
     notify(`Signed in as ${user.displayName || user.name}.`);
-    const next = typeof requestedDestination === 'string' && requestedDestination.startsWith('/') &&
-      !requestedDestination.startsWith('//') && !requestedDestination.includes('\\')
-      ? requestedDestination
-      : user.role === 'ADMIN' ? '/admin' : '/';
+    const next = destinationOrHome(requestedDestination, user.role === 'ADMIN' ? '/admin' : '/');
     navigate(next, { replace: true });
   }, [destination, navigate, notify]);
 
   useEffect(() => {
-    if (!googleRedirect?.user || handledGoogleRedirect.current === googleRedirect) return;
-    handledGoogleRedirect.current = googleRedirect;
-    clearGoogleRedirect();
-    finish(googleRedirect.user, googleRedirect.destination);
-  }, [clearGoogleRedirect, finish, googleRedirect]);
+    if (authLoading || !isAuthenticated || pending !== null || redirected.current) return;
+    redirected.current = true;
+    if (googleRedirect?.user) {
+      clearGoogleRedirect();
+      notify(`Signed in as ${googleRedirect.user.displayName}.`);
+    }
+    navigate(destinationOrHome(googleRedirect?.destination ?? destination), { replace: true });
+  }, [authLoading, clearGoogleRedirect, destination, googleRedirect, isAuthenticated, navigate, notify, pending]);
 
   async function continueWithGoogle() {
     setError('');
     clearGoogleRedirect();
     setPending('google');
     try {
-      const user = await onGoogleSignIn(destination);
+      const user = await signInWithGoogle(destination);
       if (user) finish(user);
     } catch (error) {
       console.error('Google Sign-In Error:', error.code, error.message);
@@ -112,13 +133,16 @@ export default function LoginPage({ onAuthenticated, onGoogleSignIn, googleRedir
       const result = mode === 'login'
         ? await loginUser({ email, password })
         : await registerUser({ name, email, password });
-      finish(await onAuthenticated(result));
+      finish(await signInWithPitor(result));
     } catch (requestError) {
       setError(requestError.response?.data?.error || 'Unable to complete sign in. Try again.');
     } finally {
       setPending(null);
     }
   };
+
+  if (authLoading) return <AuthLoading />;
+  if (isAuthenticated) return null;
 
   return (
     <main className="bg-cream sm:px-4 md:min-h-[calc(100dvh-4rem)] md:py-12">
