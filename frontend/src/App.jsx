@@ -21,6 +21,7 @@ import CartPage from './pages/store/CartPage';
 import CheckoutPage from './pages/store/CheckoutPage';
 import LoginPage from './pages/store/LoginPage';
 import MyOrdersPage from './pages/store/MyOrdersPage';
+import OrderConfirmationPage from './pages/store/OrderConfirmationPage';
 import ProductRequestsPage from './pages/store/ProductRequestsPage';
 import { fetchOrders, fetchProducts } from './services/api';
 import { catalogPreview } from './data/catalogPreview';
@@ -270,29 +271,30 @@ function App() {
         <Route
           path="/checkout"
           element={
-            <RequireSignIn {...accountAccess} allowGoogleProfile>
-              <CheckoutPage
-                key={displayUser?.uid ?? displayUser?.id}
-                authUser={displayUser}
-                pitorSessionReady={Boolean(authUser)}
-                deliveryZone={deliveryZone}
-                localDeliveryAddresses={addressBook.addresses}
-                cart={cart}
-                bundles={bundles}
-                clearCart={clearCart}
-                refreshData={refreshData}
-              />
-            </RequireSignIn>
+            <CheckoutPage
+              authUser={displayUser}
+              pitorSessionReady={Boolean(authUser)}
+              deliveryZone={deliveryZone}
+              localDeliveryAddresses={addressBook.addresses}
+              cart={cart}
+              bundles={bundles}
+              clearCart={clearCart}
+              notify={notify}
+            />
           }
         />
         <Route
-          path="/orders"
+          path="/order-confirmation/:orderId"
           element={
-            <RequireSignIn {...accountAccess}>
-              <MyOrdersPage key={authUser?.id} refreshData={refreshData} />
-            </RequireSignIn>
+            <OrderConfirmationPage email={displayUser?.email} authReady={authReady} pitorSessionReady={Boolean(authUser)} />
           }
         />
+        <Route path="/account/orders" element={
+          <RequireSignIn {...accountAccess} allowGoogleProfile>
+            <MyOrdersPage key={displayUser?.email} email={displayUser?.email} pitorSessionReady={Boolean(authUser)} refreshData={refreshData} />
+            </RequireSignIn>
+        } />
+        <Route path="/orders" element={<Navigate to="/account/orders" replace />} />
         <Route
           path="/account/product-requests"
           element={<ProductRequestsPage key={deliveryAccount} {...productRequests} onRequestProduct={openProductRequest} />}

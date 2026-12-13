@@ -1,0 +1,7 @@
+ALTER TABLE orders
+    ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'online',
+    ADD COLUMN IF NOT EXISTS delivery_eta TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;
+ALTER TABLE orders ADD CONSTRAINT orders_status_check
+    CHECK (status IN ('PENDING', 'CONFIRMED', 'PAID', 'PACKED', 'SHIPPED', 'DELIVERED', 'CANCELLED'));

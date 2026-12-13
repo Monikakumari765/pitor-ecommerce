@@ -26,6 +26,8 @@ type APIHandlers struct {
 	pool               *pgxpool.Pool
 	orderService       *services.OrderService
 	reservationService *services.ReservationService
+	lookupPincode      func(context.Context, string) (string, string, error)
+	razorpay           *RazorpayHandlers
 }
 
 type Product struct {
@@ -84,13 +86,16 @@ type RestockRequest struct {
 }
 
 type CreateOrderRequest struct {
-	CustomerName     string          `json:"customer_name"`
-	CustomerEmail    string          `json:"customer_email"`
-	ShippingAddress  json.RawMessage `json:"shipping_address"`
-	ReservationID    string          `json:"reservation_id"`
-	ReservationIDs   []string        `json:"reservation_ids"`
-	CouponCode       string          `json:"coupon_code"`
-	BundleProductIDs [][]int         `json:"bundle_product_ids"`
+	CustomerName     string               `json:"customer_name"`
+	CustomerEmail    string               `json:"customer_email"`
+	ShippingAddress  json.RawMessage      `json:"shipping_address"`
+	PaymentMethod    string               `json:"payment_method"`
+	DeliveryETA      string               `json:"delivery_eta"`
+	MockPayment      *mockCheckoutPayment `json:"mock_payment"`
+	ReservationID    string               `json:"reservation_id"`
+	ReservationIDs   []string             `json:"reservation_ids"`
+	CouponCode       string               `json:"coupon_code"`
+	BundleProductIDs [][]int              `json:"bundle_product_ids"`
 	Items            []struct {
 		ProductID int `json:"product_id"`
 		Quantity  int `json:"quantity"`
@@ -136,10 +141,12 @@ func NewAPIHandlers(pool *pgxpool.Pool, brokers ...*services.EventBroker) *APIHa
 		pool:               pool,
 		orderService:       services.NewOrderService(pool, broker),
 		reservationService: services.NewReservationService(pool, broker),
+		lookupPincode:      NewDeliveryHandlers(pool).lookupPincode,
 	}
 }
 
-func (handlers *APIHandlers) RegisterRoutes(router gin.IRouter) {
+func (handlers *APIHandlers) RegisterRoutes(router gin.IRouter, razorpay *RazorpayHandlers) {
+	handlers.razorpay = razorpay
 	api := router.Group("/api")
 	admin := api.Group("/admin", middleware.AuthRequired(), middleware.AdminOnly())
 	admin.GET("/analytics", handlers.GetAnalytics)
@@ -163,6 +170,7 @@ func (handlers *APIHandlers) GetAnalytics(c *gin.Context) {
 			SELECT id, created_at, total_amount, discount_amount, shipping_fee
 			FROM orders
 			WHERE status IN ('PAID', 'PACKED', 'SHIPPED', 'DELIVERED')
+			  AND (payment_method <> 'cod' OR status = 'DELIVERED')
 		),
 		days AS (
 			SELECT CURRENT_DATE - day_offset AS date
@@ -699,6 +707,49 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 		return
 	}
 
+	var mockPayment *services.MockOrderPayment
+	if request.MockPayment != nil {
+		if handlers.razorpay == nil || !handlers.razorpay.verifyMockCheckout(*request.MockPayment, request.PaymentMethod, accountEmail, idempotencyKey) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "a valid mock checkout registration is required"})
+			return
+		}
+		mockPayment = &services.MockOrderPayment{
+			OrderID:   request.MockPayment.RazorpayOrderID,
+			PaymentID: request.MockPayment.RazorpayPaymentID,
+			Amount:    request.MockPayment.Amount,
+		}
+	} else if request.PaymentMethod != "" && request.PaymentMethod != "online" && request.PaymentMethod != "cod" {
+		c.JSON(400, gin.H{"error": "choose online payment or cash on delivery"})
+		return
+	}
+	deliveryETA := strings.TrimSpace(request.DeliveryETA)
+	if len(deliveryETA) > 80 {
+		c.JSON(400, gin.H{"error": "delivery estimate is too long"})
+		return
+	}
+	if request.PaymentMethod == "cod" {
+		var shipping struct {
+			PostalCode string `json:"postal_code"`
+		}
+		if json.Unmarshal(request.ShippingAddress, &shipping) != nil || !indianPincode.MatchString(shipping.PostalCode) {
+			c.JSON(400, gin.H{"error": "cash on delivery requires a valid delivery pincode"})
+			return
+		}
+		district, _, err := handlers.lookupPincode(c.Request.Context(), shipping.PostalCode)
+		if errors.Is(err, errPincodeNotFound) {
+			c.JSON(400, gin.H{"error": "cash on delivery is unavailable for this pincode"})
+			return
+		}
+		if err != nil {
+			c.JSON(502, gin.H{"error": "could not confirm cash on delivery for this pincode"})
+			return
+		}
+		deliveryETA = "3–5 business days"
+		if strings.EqualFold(district, "Indore") || strings.EqualFold(district, "Patna") {
+			deliveryETA = "1–2 days"
+		}
+	}
+
 	items := make([]services.CreateOrderItemInput, len(request.Items))
 	for index, item := range request.Items {
 		items[index] = services.CreateOrderItemInput{
@@ -715,6 +766,9 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 		CustomerName:     strings.TrimSpace(request.CustomerName),
 		CustomerEmail:    accountEmail,
 		ShippingAddress:  address,
+		PaymentMethod:    request.PaymentMethod,
+		MockPayment:      mockPayment,
+		DeliveryETA:      deliveryETA,
 		Items:            items,
 	})
 	if err != nil {
@@ -724,6 +778,8 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 			c.JSON(409, gin.H{"code": "COUPON_INVALID", "error": couponErr.Error()})
 		case errors.Is(err, services.ErrInvalidBundle):
 			c.JSON(400, gin.H{"code": "BUNDLE_INVALID", "error": err.Error()})
+		case errors.Is(err, services.ErrMockOrderTotal):
+			c.JSON(409, gin.H{"error": "the mock checkout total no longer matches the current cart price"})
 		case errors.Is(err, services.ErrInvalidOrder):
 			c.JSON(400, gin.H{"error": "order must include valid items and customer details"})
 		case errors.Is(err, services.ErrOutOfStock):

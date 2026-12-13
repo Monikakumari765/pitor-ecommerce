@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Package, XCircle } from 'lucide-react';
 import InvoiceDownloadButton from '../../components/InvoiceDownloadButton';
 import { cancelMyOrder, fetchMyOrders } from '../../services/api';
+import { isSimulatedOrder, paymentMethodLabel, readCheckoutOrders, saveCheckoutOrder } from '../../utils/checkoutOrders';
+import { formatRupees } from '../../utils/currency';
 
 const orderSteps = ['PENDING', 'PAID', 'PACKED', 'SHIPPED', 'DELIVERED'];
 
-function OrderProgress({ status }) {
+function OrderProgress({ status, startAtConfirmation }) {
   if (status === 'CANCELLED') {
     return (
       <div className="mt-5 inline-flex items-center gap-2 rounded-full bg-red-100 px-3 py-1.5 text-sm font-semibold text-red-700">
@@ -15,10 +17,11 @@ function OrderProgress({ status }) {
     );
   }
 
-  const activeStep = orderSteps.indexOf(status);
+  const steps = startAtConfirmation ? ['CONFIRMED', 'PACKED', 'SHIPPED', 'DELIVERED'] : orderSteps;
+  const activeStep = steps.indexOf(status);
   return (
-    <ol aria-label={`Order progress: ${status}`} className="mt-6 grid grid-cols-5 gap-1">
-      {orderSteps.map((step, index) => {
+    <ol aria-label={`Order progress: ${status}`} className={`mt-6 grid gap-1 ${startAtConfirmation ? 'grid-cols-4' : 'grid-cols-5'}`}>
+      {steps.map((step, index) => {
         const complete = index <= activeStep;
         return (
           <li key={step} className="min-w-0 text-center">
@@ -39,7 +42,7 @@ function OrderProgress({ status }) {
   );
 }
 
-export default function MyOrdersPage({ refreshData }) {
+export default function MyOrdersPage({ email, pitorSessionReady, refreshData }) {
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadingError, setLoadingError] = useState('');
@@ -47,14 +50,35 @@ export default function MyOrdersPage({ refreshData }) {
   const [actionError, setActionError] = useState('');
 
   const loadOrders = useCallback(async () => {
+    if (!pitorSessionReady) {
+      setOrders(readCheckoutOrders(email));
+      setLoadingError('');
+      setIsLoading(false);
+      return;
+    }
     try {
-      setOrders(await fetchMyOrders());
+      const remoteOrders = await fetchMyOrders();
+      const cachedOrders = readCheckoutOrders(email);
+      const cachedById = new Map(cachedOrders.map((order) => [String(order.server_order_id ?? order.id), order]));
+      const localByKey = new Map(cachedOrders.filter((order) => order.local_only).map((order) => [order.id, order]));
+      const remoteIds = new Set(remoteOrders.map((order) => String(order.id)));
+      const remoteKeys = new Set(remoteOrders.map((order) => order.idempotency_key));
+      const allOrders = [...remoteOrders.map((order) => ({
+        ...(cachedById.get(String(order.id)) ?? localByKey.get(order.idempotency_key)),
+        ...order,
+        local_only: false,
+      })),
+        ...cachedOrders.filter((order) =>
+          order.local_only && !remoteIds.has(String(order.server_order_id)) && !remoteKeys.has(order.id))];
+      setOrders(allOrders.sort((left, right) => new Date(right.created_at) - new Date(left.created_at)));
+      setLoadingError('');
     } catch (error) {
+      setOrders(readCheckoutOrders(email));
       setLoadingError(error.response?.data?.error || 'Could not load your orders. Please try again.');
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [email, pitorSessionReady]);
 
   useEffect(() => {
     const timerID = window.setTimeout(() => {
@@ -69,8 +93,16 @@ export default function MyOrdersPage({ refreshData }) {
     try {
       const updatedOrder = await cancelMyOrder(orderID);
       setOrders((current) => current.map((order) => (
-        order.id === updatedOrder.id ? updatedOrder : order
+        order.id === updatedOrder.id ? { ...order, ...updatedOrder } : order
       )));
+      const cached = readCheckoutOrders(email).find((order) =>
+        String(order.server_order_id ?? order.id) === String(orderID) || order.id === updatedOrder.idempotency_key
+      );
+      if (cached) {
+        try {
+          saveCheckoutOrder({ ...cached, ...updatedOrder, id: cached.id, server_order_id: updatedOrder.id });
+        } catch { /* Keep the server result visible. */ }
+      }
       const refreshed = await refreshData();
       if (!refreshed) {
         setActionError('Order cancelled, but live inventory could not be refreshed.');
@@ -123,23 +155,34 @@ export default function MyOrdersPage({ refreshData }) {
         </section>
       )}
 
-      {!loadingError && (
+      {orders.length > 0 && (
         <div className="space-y-5">
           {orders.map((order) => {
-            const canCancel = order.status === 'PENDING' || order.status === 'PAID';
+            const canCancel = !order.local_only && ['PENDING', 'CONFIRMED', 'PAID'].includes(order.status);
+            const paymentId = order.razorpay_payment_id || order.payment_id;
             return (
               <article key={order.id} className="rounded-xl border border-warm bg-white p-5 shadow-sm sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <h2 className="font-serif text-lg font-bold text-ink">Order #{order.id}</h2>
+                    <h2 className="break-all font-serif text-lg font-bold text-ink">Order #{order.razorpay_order_id || order.order_id || order.id}</h2>
                     <p className="mt-1 text-sm text-gray-500">
                       {new Date(order.created_at).toLocaleString()}
                     </p>
                   </div>
-                  <p className="text-lg font-bold text-ink">${Number(order.total_amount).toFixed(2)}</p>
+                  <p className="text-lg font-bold text-ink">{formatRupees(Number(order.total_amount))}</p>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="rounded-full border border-warm bg-cream px-2.5 py-1 text-forest">{paymentMethodLabel(order)}</span>
+                  {isSimulatedOrder(order) && <span>Test payment</span>}
+                  {paymentId && <span className="break-all">Payment ID: {paymentId}</span>}
+                  {order.local_only && <span>Saved on this device</span>}
                 </div>
 
-                <OrderProgress status={order.status} />
+                <OrderProgress
+                  status={order.status}
+                  startAtConfirmation={order.payment_method === 'cod' || order.status === 'CONFIRMED' ||
+                    (isSimulatedOrder(order) && order.idempotency_key === order.razorpay_order_id)}
+                />
 
                 <ul className="mt-5 divide-y divide-gray-100 border-t border-gray-100">
                   {order.items.map((item) => (
@@ -156,14 +199,14 @@ export default function MyOrdersPage({ refreshData }) {
                         <p className="text-xs text-gray-500 [overflow-wrap:anywhere]">SKU: {item.sku} · Qty: {item.quantity}</p>
                       </div>
                       <p className="shrink-0 text-sm font-semibold text-gray-800">
-                        ${(Number(item.unit_price) * item.quantity).toFixed(2)}
+                        {formatRupees(Number(item.unit_price) * item.quantity)}
                       </p>
                     </li>
                   ))}
                 </ul>
 
                 <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-gray-100 pt-4">
-                  <InvoiceDownloadButton orderID={order.id} />
+                  {!order.local_only && <InvoiceDownloadButton orderID={order.id} />}
                   {canCancel && (
                     <button
                       type="button"

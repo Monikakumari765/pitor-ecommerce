@@ -118,6 +118,7 @@ export async function createOrder(orderPayload, idempotencyKey, reservationIds =
     : orderPayload;
   const { data } = await api.post('/orders', payload, {
     headers: { 'Idempotency-Key': idempotencyKey },
+    timeout: 15_000,
   });
   return data;
 }
@@ -141,10 +142,16 @@ export async function createRazorpayOrder(orderId, idempotencyKey) {
   return data;
 }
 
-export async function authorizeMockRazorpayPayment(razorpayOrderId, status) {
+export async function requestMockOrder(order) {
+  const { data } = await api.post('/payments/mock-order', order, { timeout: 5_000 });
+  return data;
+}
+
+export async function authorizeMockRazorpayPayment(razorpayOrderId, status, method) {
   const { data } = await api.post('/payments/razorpay/mock-authorize', {
     razorpay_order_id: razorpayOrderId,
     status,
+    method,
   });
   return data;
 }

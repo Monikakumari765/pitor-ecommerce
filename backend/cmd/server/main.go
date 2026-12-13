@@ -91,7 +91,6 @@ func run() error {
 
 	handlers.NewAuthHandlers(pool).RegisterRoutes(router)
 	eventBroker := services.NewEventBroker()
-	handlers.NewAPIHandlers(pool, eventBroker).RegisterRoutes(router)
 	handlers.NewSocialHandlers(pool).RegisterRoutes(router)
 	handlers.NewDeliveryHandlers(pool).RegisterRoutes(router)
 	handlers.RegisterProductRequestRoutes(router, pool)
@@ -107,6 +106,7 @@ func run() error {
 		return fmt.Errorf("configure Razorpay payments: %w", err)
 	}
 	log.Printf("Razorpay payment mode: %s", razorpayHandlers.Mode())
+	handlers.NewAPIHandlers(pool, eventBroker).RegisterRoutes(router, razorpayHandlers)
 	razorpayHandlers.RegisterRoutes(router)
 	if razorpayHandlers.Mode() == "mock" {
 		webhookHandlers.RegisterSimulationRoute(router)

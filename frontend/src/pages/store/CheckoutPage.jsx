@@ -1,52 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, CreditCard, LockKeyhole } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, CreditCard, LockKeyhole } from 'lucide-react';
 import OrderTotals from '../../components/OrderTotals';
 import OrderActionBar from '../../components/OrderActionBar';
 import ProductImage from '../../components/ProductImage';
 import RazorpayMockModal from '../../components/RazorpayMockModal';
 import DeliveryDetails from '../../components/location/DeliveryDetails';
 import {
-  authorizeMockRazorpayPayment,
   createOrder,
-  createRazorpayOrder,
-  createReservation,
   fetchAddresses,
   saveAddress,
   validateCoupon,
-  verifyRazorpayPayment,
 } from '../../services/api';
+import { createMockOrder, verifyMockPayment } from '../../services/mockRazorpay';
+import { recordCheckoutOrder, saveCheckoutOrder } from '../../utils/checkoutOrders';
 import { addressLine } from '../../utils/deliveryLocation';
 import { cartTotals } from '../../utils/bundle';
-import { formatCompactRupees, formatRupees } from '../../utils/currency';
-import { checkDelivery, getShippingFee, indianPincode } from '../../utils/deliveryService';
-import { retryPaymentVerification } from '../../utils/paymentVerification';
+import { formatRupees } from '../../utils/currency';
+import {
+  checkDelivery, expressDeliveryWindow, getDeliveryEstimate, getShippingFee, indianPincode, standardDeliveryWindow,
+} from '../../utils/deliveryService';
 
 const inputClassName =
   'w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-ink outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
 
-let razorpayScriptPromise;
-
-function loadRazorpayCheckout() {
-  if (window.Razorpay) return Promise.resolve(true);
-  if (!razorpayScriptPromise) {
-    razorpayScriptPromise = new Promise((resolve) => {
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      script.async = true;
-      script.onload = () => {
-        if (!window.Razorpay) razorpayScriptPromise = null;
-        resolve(Boolean(window.Razorpay));
-      };
-      script.onerror = () => {
-        razorpayScriptPromise = null;
-        resolve(false);
-      };
-      document.body.appendChild(script);
-    });
-  }
-  return razorpayScriptPromise;
-}
+const shippingFields = [
+  { name: 'fullName', label: 'Full Name', autoComplete: 'name', missing: 'Enter your full name.' },
+  { name: 'email', label: 'Email', type: 'email', autoComplete: 'email', missing: 'Enter your email address.' },
+  { name: 'address', label: 'Address', autoComplete: 'street-address', missing: 'Enter your street address.' },
+  { name: 'city', label: 'City', autoComplete: 'address-level2', missing: 'Enter your city.' },
+  { name: 'postalCode', label: 'Postal Code', inputMode: 'numeric', autoComplete: 'postal-code', missing: 'Enter your postal code.' },
+];
 
 export default function CheckoutPage({
   cart = [],
@@ -56,18 +40,25 @@ export default function CheckoutPage({
   deliveryZone,
   localDeliveryAddresses = [],
   clearCart,
-  refreshData,
+  notify,
 }) {
+  const navigate = useNavigate();
   const currentDeliveryAddress = deliveryZone?.street ? addressLine(deliveryZone) : '';
   const [shippingAddress, setShippingAddress] = useState({
-    fullName: authUser?.displayName || authUser?.name || '',
+    fullName: null,
+    email: null,
     phone: '',
     address: currentDeliveryAddress,
     city: deliveryZone?.city ?? '',
     postalCode: deliveryZone?.pincode ?? '',
   });
-  const [isLoadingAddresses, setIsLoadingAddresses] = useState(true);
-  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const fullName = shippingAddress.fullName ?? (authUser?.displayName || authUser?.name || '');
+  const email = shippingAddress.email ?? (authUser?.email || '');
+  const addressAccount = pitorSessionReady ? authUser?.email : null;
+  const [savedAddressBook, setSavedAddressBook] = useState(null);
+  const activeAddressBook = addressAccount && savedAddressBook?.email === addressAccount ? savedAddressBook : null;
+  const savedAddresses = activeAddressBook?.addresses ?? [];
   const [selectedAddressId, setSelectedAddressId] = useState(deliveryZone?.addressId || '');
   const [addressLabel, setAddressLabel] = useState('Home');
   const [defaultAddress, setDefaultAddress] = useState(false);
@@ -77,7 +68,7 @@ export default function CheckoutPage({
   const [deliveryLookup, setDeliveryLookup] = useState(null);
   const [deliveryRetry, setDeliveryRetry] = useState(0);
   const [previousDeliveryZone, setPreviousDeliveryZone] = useState(deliveryZone);
-  const postalCode = shippingAddress.postalCode;
+  const postalCode = shippingAddress.postalCode.trim();
   const activeDelivery = deliveryZone?.pincode === postalCode ? deliveryZone : null;
   const checkoutDelivery = activeDelivery || (deliveryLookup?.pincode === postalCode ? deliveryLookup.result : null);
   const checkingDelivery = indianPincode.test(postalCode) && !checkoutDelivery;
@@ -110,17 +101,18 @@ export default function CheckoutPage({
   }, [activeDelivery, deliveryRetry, postalCode]);
 
   useEffect(() => {
-    if (!pitorSessionReady) return;
+    if (!addressAccount) return;
     const controller = new AbortController();
     fetchAddresses(controller.signal).then((addresses) => {
-      if (!controller.signal.aborted) setSavedAddresses(addresses ?? []);
+      if (!controller.signal.aborted) setSavedAddressBook({ email: addressAccount, addresses: addresses ?? [] });
     }).catch(() => {
-      if (!controller.signal.aborted) setAddressError('Could not load saved addresses.');
-    }).finally(() => {
-      if (!controller.signal.aborted) setIsLoadingAddresses(false);
+      if (!controller.signal.aborted) {
+        setSavedAddressBook({ email: addressAccount, addresses: [] });
+        setAddressError('Could not load saved addresses.');
+      }
     });
     return () => controller.abort();
-  }, [pitorSessionReady]);
+  }, [addressAccount]);
 
   const deliveryAddresses = [
     ...localDeliveryAddresses.map((address) => ({ ...address, address_line: addressLine(address) })),
@@ -136,6 +128,8 @@ export default function CheckoutPage({
     setSelectedAddressId(id);
     setAddressError('');
     setAddressNotice('');
+    setFieldErrors({});
+    setSubmitError('');
     const address = deliveryAddresses.find((item) => String(item.id) === id);
     setShippingAddress((current) => ({
       ...current,
@@ -151,28 +145,31 @@ export default function CheckoutPage({
     setSelectedAddressId('');
     setAddressNotice('');
     const { name, value } = event.target;
+    setFieldErrors((current) => ({ ...current, [name]: undefined }));
+    setSubmitError('');
     setShippingAddress((current) => ({ ...current, [name]: value }));
   }
 
   async function saveShippingAddress() {
-    if (!pitorSessionReady || isLoadingAddresses || isSavingAddress) return;
+    if (!activeAddressBook || isSavingAddress) return;
     setIsSavingAddress(true);
     setAddressError('');
     setAddressNotice('');
     try {
       const address = await saveAddress({
         label: addressLabel,
-        full_name: shippingAddress.fullName,
+        full_name: fullName,
         phone: shippingAddress.phone,
         address_line: shippingAddress.address,
         city: shippingAddress.city,
         pincode: shippingAddress.postalCode,
         is_default: defaultAddress,
       });
-      setSavedAddresses((current) => [
+      const updated = [
         address,
-        ...current.map((item) => address.is_default ? { ...item, is_default: false } : item),
-      ].sort((first, second) => Number(second.is_default) - Number(first.is_default) || second.id - first.id));
+        ...savedAddresses.map((item) => address.is_default ? { ...item, is_default: false } : item),
+      ].sort((first, second) => Number(second.is_default) - Number(first.is_default) || second.id - first.id);
+      setSavedAddressBook({ email: addressAccount, addresses: updated });
       setSelectedAddressId(String(address.id));
       setDefaultAddress(false);
       setAddressNotice('Address saved.');
@@ -183,13 +180,9 @@ export default function CheckoutPage({
     }
   }
 
-  const [paymentOrder, setPaymentOrder] = useState(null);
-  const [razorpayOrder, setRazorpayOrder] = useState(null);
-  const [isMockCheckoutOpen, setIsMockCheckoutOpen] = useState(false);
-  const [isLiveCheckoutOpen, setIsLiveCheckoutOpen] = useState(false);
-  const [paymentResponse, setPaymentResponse] = useState(null);
+  const [mockCheckout, setMockCheckout] = useState(null);
+  const [paymentMethod, setPaymentMethod] = useState('online');
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
-  const [isPreparingPayment, setIsPreparingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -197,14 +190,8 @@ export default function CheckoutPage({
   const [couponQuote, setCouponQuote] = useState(null);
   const [promoError, setPromoError] = useState('');
   const [isApplyingPromo, setIsApplyingPromo] = useState(false);
-  const [reservationError, setReservationError] = useState('');
-  const [reservationIds, setReservationIds] = useState([]);
-  const [reservationExpiry, setReservationExpiry] = useState(null);
-  const [remainingSeconds, setRemainingSeconds] = useState(null);
-  const [isReserving, setIsReserving] = useState(false);
-  const idempotencyKeyRef = useRef(null);
-  const liveCheckoutRef = useRef(null);
-  const initialReservationAttemptedRef = useRef(false);
+  const submissionInProgress = useRef(false);
+  const paymentInProgress = useRef(false);
 
   const { subtotal, bundleSavings, total: discountedSubtotal } = cartTotals(cart, bundles);
   const appliedCoupon = couponQuote?.subtotal === discountedSubtotal ? couponQuote : null;
@@ -234,463 +221,144 @@ export default function CheckoutPage({
     setPromoError('');
   };
 
-  const reserveCartStock = useCallback(async () => {
-    if (!pitorSessionReady || cart.length === 0 || isReserving) return;
-    setIsReserving(true);
-    setReservationError('');
-    try {
-      const result = await createReservation({
-        items: cart.map((item) => ({
-          product_id: item.id,
-          quantity: item.quantity,
-        })),
-      });
-      const reservations = result.reservations || [result];
-      const ids = reservations.map((reservation) => reservation.reservation_id);
-      const expiresAt = reservations
-        .map((reservation) => new Date(reservation.expires_at))
-        .sort((left, right) => left - right)[0];
-      if (ids.some((id) => !id) || !expiresAt || Number.isNaN(expiresAt.getTime())) {
-        throw new Error('The server returned an invalid stock reservation.');
-      }
-      setReservationIds(ids);
-      setReservationExpiry(expiresAt);
-    } catch (error) {
-      setReservationIds([]);
-      setReservationExpiry(null);
-      setRemainingSeconds(0);
-      setReservationError(
-        error.response?.data?.error || error.message || 'Could not reserve your stock. Please try again.',
-      );
-    } finally {
-      setIsReserving(false);
-    }
-  }, [cart, isReserving, pitorSessionReady]);
+  const codAvailable = Boolean(checkoutDelivery?.available && checkoutDelivery.codAvailable !== false);
 
-  useEffect(() => {
-    if (pitorSessionReady && cart.length > 0 && !initialReservationAttemptedRef.current) {
-      initialReservationAttemptedRef.current = true;
-      void reserveCartStock();
-    }
-  }, [cart.length, pitorSessionReady, reserveCartStock]);
-
-  useEffect(() => {
-    if (!reservationExpiry) return undefined;
-    const updateRemaining = () => {
-      setRemainingSeconds(Math.max(0, Math.ceil((reservationExpiry.getTime() - Date.now()) / 1000)));
-    };
-    updateRemaining();
-    const interval = window.setInterval(updateRemaining, 1000);
-    return () => window.clearInterval(interval);
-  }, [reservationExpiry]);
-
-  const reservationReady = reservationIds.length > 0 && remainingSeconds > 0;
-  const countdown = remainingSeconds == null
-    ? '10:00'
-    : `${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(remainingSeconds % 60).padStart(2, '0')}`;
-  const reservedUntil = reservationExpiry?.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
-  const recordSuccessfulPayment = async (order, gatewayResponse) => {
-    const result = await retryPaymentVerification(() => verifyRazorpayPayment({
-      order_id: order.id,
-      razorpay_order_id: gatewayResponse.razorpay_order_id,
-      razorpay_payment_id: gatewayResponse.razorpay_payment_id,
-      razorpay_signature: gatewayResponse.razorpay_signature,
-    }));
-    if (result.order_status !== 'PAID') {
-      throw new Error('Razorpay payment could not be verified.');
-    }
-
-    await completePaidOrder({
-      ...order,
-      status: result.order_status,
-      razorpay_payment_id: result.razorpay_payment_id,
-    });
-  };
-
-  const completePaidOrder = async (order) => {
-    setPaymentOrder(order);
-    setRazorpayOrder(null);
-    setIsMockCheckoutOpen(false);
-    setPaymentResponse(null);
-    setPaymentError('');
+  function completeOrder(completed) {
     clearCart();
-    try {
-      if (await refreshData() === false) {
-        setPaymentError('Your order is confirmed. Store availability could not be refreshed.');
-      }
-    } catch {
-      setPaymentError('Your order is confirmed. Store availability could not be refreshed.');
-    }
-  };
-
-  const verifyPayment = async (order, response) => {
-    setIsProcessingPayment(true);
-    setPaymentError('');
-    try {
-      await recordSuccessfulPayment(order, response);
-    } catch (error) {
-      setPaymentError(error.response?.data?.error || error.message || 'Could not verify the Razorpay payment.');
-    } finally {
-      setIsProcessingPayment(false);
-    }
-  };
-
-  const launchLiveRazorpay = async (order, gatewayOrder) => {
-    if (liveCheckoutRef.current) return;
-    setPaymentError('');
-    const scriptLoaded = await loadRazorpayCheckout();
-    if (!scriptLoaded || !window.Razorpay) {
-      throw new Error('Could not load Razorpay Checkout. Check your connection and try again.');
-    }
-
-    const checkout = new window.Razorpay({
-      key: gatewayOrder.key_id,
-      amount: gatewayOrder.amount,
-      currency: gatewayOrder.currency,
-      name: 'Pitor Store',
-      description: `Order #${order.id}`,
-      order_id: gatewayOrder.razorpay_order_id,
-      prefill: {
-        name: order.customer_name,
-        email: order.customer_email,
-      },
-      theme: { color: '#1B4332' },
-      modal: {
-        ondismiss: () => {
-          liveCheckoutRef.current = null;
-          setIsLiveCheckoutOpen(false);
-        },
-      },
-      handler: (response) => {
-        liveCheckoutRef.current = null;
-        setIsLiveCheckoutOpen(false);
-        setPaymentResponse(response);
-        void verifyPayment(order, response);
-      },
-    });
-    liveCheckoutRef.current = checkout;
-    setIsLiveCheckoutOpen(true);
-    try {
-      checkout.open();
-    } catch (error) {
-      liveCheckoutRef.current = null;
-      setIsLiveCheckoutOpen(false);
-      throw error;
-    }
-  };
-
-  const prepareRazorpayPayment = async (order) => {
-    setIsPreparingPayment(true);
-    setPaymentError('');
-    try {
-      const gatewayOrder = await createRazorpayOrder(order.id, order.idempotency_key);
-      if (
-        !gatewayOrder.razorpay_order_id ||
-        !gatewayOrder.key_id ||
-        !Number.isInteger(gatewayOrder.amount) ||
-        !['mock', 'live'].includes(gatewayOrder.mode)
-      ) {
-        throw new Error('The server returned invalid Razorpay order details.');
-      }
-      setRazorpayOrder(gatewayOrder);
-      if (gatewayOrder.mode === 'mock') {
-        setIsMockCheckoutOpen(true);
-      } else {
-        await launchLiveRazorpay(order, gatewayOrder);
-      }
-    } catch (error) {
-      setPaymentError(
-        error.response?.data?.error || error.message || 'Could not prepare Razorpay Checkout.',
-      );
-    } finally {
-      setIsPreparingPayment(false);
-    }
-  };
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    if (!pitorSessionReady || cart.length === 0 || isSubmitting || isApplyingPromo || promoNeedsApplying || !reservationReady || !checkoutDelivery?.available) return;
-
-    setIsSubmitting(true);
-    setSubmitError('');
-    try {
-      const order = await createOrder(
-        {
-          coupon_code: appliedCoupon?.code,
-          bundle_product_ids: bundles?.length ? bundles : undefined,
-          customer_name: shippingAddress.fullName,
-          customer_email: authUser.email,
-          shipping_address: {
-            address: shippingAddress.address,
-            city: shippingAddress.city,
-            postal_code: shippingAddress.postalCode,
-          },
-          items: cart.map((item) => ({
-            product_id: item.id,
-            quantity: item.quantity,
-          })),
-        },
-        (idempotencyKeyRef.current ??= crypto.randomUUID()),
-        reservationIds,
-      );
-      idempotencyKeyRef.current = null;
-      if (order.status === 'PAID') {
-        await completePaidOrder(order);
-      } else {
-        setPaymentOrder(order);
-        await prepareRazorpayPayment(order);
-      }
-    } catch (error) {
-      if (error.response?.data?.code === 'COUPON_INVALID') {
-        setCouponQuote(null);
-        setPromoError(error.response.data.error);
-        return;
-      }
-      const isOutOfStock = error.response?.status === 409;
-      if (error.response?.data?.error?.includes('reservation expired')) {
-        setReservationIds([]);
-        setReservationExpiry(null);
-        setRemainingSeconds(0);
-      }
-      setSubmitError(
-        isOutOfStock
-          ? error.response?.data?.error || 'One or more items are no longer available.'
-          : 'We could not place your order. Please try again.',
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleMockPayment = async (status) => {
-    if (
-      !paymentOrder ||
-      !razorpayOrder ||
-      isProcessingPayment ||
-      paymentOrder.status !== 'PENDING'
-    ) return;
-
-    setIsProcessingPayment(true);
-    setPaymentError('');
-    try {
-      const authorization = await authorizeMockRazorpayPayment(
-        razorpayOrder.razorpay_order_id,
-        status,
-      );
-      if (status === 'success') {
-        setPaymentResponse(authorization);
-        setIsMockCheckoutOpen(false);
-        await recordSuccessfulPayment(paymentOrder, authorization);
-      } else {
-        if (authorization.order_status !== 'CANCELLED') {
-          throw new Error('Could not cancel the failed payment.');
-        }
-        setPaymentOrder({ ...paymentOrder, status: authorization.order_status });
-        setRazorpayOrder(null);
-        setIsMockCheckoutOpen(false);
-        try {
-          if (await refreshData() === false) {
-            setPaymentError('Stock was restored. Store availability could not be refreshed.');
-          }
-        } catch {
-          setPaymentError('Stock was restored. Store availability could not be refreshed.');
-        }
-      }
-    } catch (error) {
-      setPaymentError(
-        error.response?.data?.error || error.message || 'Could not process the Razorpay payment.',
-      );
-    } finally {
-      setIsProcessingPayment(false);
-    }
-  };
-
-  const retryCheckoutAfterFailure = () => {
-    idempotencyKeyRef.current = null;
-    setCouponQuote(null);
-    setPaymentOrder(null);
-    setRazorpayOrder(null);
-    setPaymentError('');
-    setReservationIds([]);
-    setReservationExpiry(null);
-    setRemainingSeconds(0);
-    void reserveCartStock();
-  };
-
-  if (paymentOrder?.status === 'PAID') {
-    return (
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-16">
-        <section className="rounded-2xl border border-warm bg-white p-5 text-center shadow-sm sm:p-12">
-          <CheckCircle2 className="mx-auto h-16 w-16 text-green-500" />
-          <p className="mt-5 text-sm font-semibold uppercase tracking-wide text-forest">
-            Order received
-          </p>
-          <h1 className="font-serif mt-2 text-3xl font-bold text-ink">Thank you for your order!</h1>
-          <p className="mt-3 text-gray-600">Order #{paymentOrder.id} is confirmed.</p>
-          {paymentError && <p role="status" className="mt-3 text-sm text-gray-600">{paymentError}</p>}
-          <div className="mx-auto mt-8 max-w-sm rounded-xl bg-gray-50 p-5 text-left">
-            <div className="flex items-center justify-between gap-4">
-              <span className="text-sm text-gray-500">Order status</span>
-              <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-700">
-                {paymentOrder.status}
-              </span>
-            </div>
-            {paymentOrder.discount_amount > 0 && (
-              <div className="mt-4 flex items-center justify-between gap-4 text-sm text-green-700">
-                <span>Savings{paymentOrder.coupon_code && ` · ${paymentOrder.coupon_code} applied`}</span>
-                <span>−{formatRupees(paymentOrder.discount_amount)}</span>
-              </div>
-            )}
-            <div className="mt-4 flex items-center justify-between gap-4">
-              <span className="text-sm text-gray-500">Delivery Fee</span>
-              <span className="text-sm font-semibold text-ink">{paymentOrder.shipping_fee > 0 ? formatCompactRupees(paymentOrder.shipping_fee) : 'FREE'}</span>
-            </div>
-            <div className="mt-4 flex items-center justify-between gap-4">
-              <span className="text-sm text-gray-500">Total Paid</span>
-              <span className="font-bold text-ink">
-                {formatRupees(paymentOrder.total_amount)}
-              </span>
-            </div>
-            {paymentOrder.razorpay_payment_id && (
-              <div className="mt-4 flex items-center justify-between gap-4">
-                <span className="text-sm text-gray-500">Razorpay payment ID</span>
-                <span className="break-all text-right text-sm font-semibold text-ink">
-                  {paymentOrder.razorpay_payment_id}
-                </span>
-              </div>
-            )}
-          </div>
-          <Link
-            to="/"
-            className="mt-8 inline-flex rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover"
-          >
-            Continue Shopping
-          </Link>
-        </section>
-      </main>
-    );
+    navigate(`/order-confirmation/${encodeURIComponent(completed.id)}`, { replace: true, state: { order: completed } });
   }
 
-  if (paymentOrder) {
-    const isPending = paymentOrder.status === 'PENDING';
-    const isMockPayment = razorpayOrder?.mode === 'mock';
-    return (
-      <main className="mx-auto max-w-2xl px-4 py-16">
-        <section
-          aria-labelledby="razorpay-checkout-title"
-          className="rounded-2xl border border-warm bg-white p-5 shadow-sm sm:p-10"
-        >
-          <div className="flex items-center gap-3">
-            <CreditCard className="h-7 w-7 text-forest" />
-            <h1 id="razorpay-checkout-title" className="font-serif text-2xl font-bold text-ink">
-              Razorpay Checkout
-            </h1>
-          </div>
-          <p className="mt-4 text-gray-600">
-            Order <span className="font-semibold text-ink">#{paymentOrder.id}</span>
-          </p>
-          {isPending && <p className="mt-2 font-semibold text-ink">Total Payable {formatRupees(paymentOrder.total_amount)}</p>}
-          <p className="mt-2 text-gray-700" aria-live="polite">
-            Payment status:{' '}
-            <span className={`font-bold ${isPending ? 'text-amber-700' : 'text-red-700'}`}>
-              {paymentOrder.status}
-            </span>
-          </p>
-          {paymentError && !isMockCheckoutOpen && (
-            <p role="alert" className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
-              {paymentError}
-            </p>
-          )}
-          {isPending && (
-            <div className="mt-7">
-              {!razorpayOrder && (
-                <div>
-                  <p className="text-sm text-gray-600">
-                    {isPreparingPayment ? 'Preparing secure payment…' : 'Payment setup is incomplete.'}
-                  </p>
-                  {!isPreparingPayment && (
-                    <button
-                      type="button"
-                      onClick={() => void prepareRazorpayPayment(paymentOrder)}
-                      className="mt-4 rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover"
-                    >
-                      Retry Payment Setup
-                    </button>
-                  )}
-                </div>
-              )}
-              {paymentResponse && (
-                <div>
-                  <p className="mb-3 text-sm text-gray-600">
-                    {isProcessingPayment
-                      ? 'Confirming your payment…'
-                      : 'Check the status of the payment already submitted for this order.'}
-                  </p>
-                  <button
-                    type="button"
-                    disabled={isProcessingPayment}
-                    onClick={() => void verifyPayment(paymentOrder, paymentResponse)}
-                    className="rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover disabled:opacity-60"
-                  >
-                    {isProcessingPayment ? 'Verifying payment…' : 'Retry verification'}
-                  </button>
-                </div>
-              )}
-              {razorpayOrder?.mode === 'live' && !isLiveCheckoutOpen && !paymentResponse && (
-                <button
-                  type="button"
-                  disabled={isPreparingPayment || isProcessingPayment}
-                  onClick={() => {
-                    setIsPreparingPayment(true);
-                    void launchLiveRazorpay(paymentOrder, razorpayOrder)
-                      .catch((error) => setPaymentError(error.message || 'Could not open Razorpay Checkout.'))
-                      .finally(() => setIsPreparingPayment(false));
-                  }}
-                  className="rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover disabled:opacity-60"
-                >
-                  Open Razorpay Checkout
-                </button>
-              )}
-              {isMockPayment && !isMockCheckoutOpen && !paymentResponse && (
-                <button
-                  type="button"
-                  onClick={() => setIsMockCheckoutOpen(true)}
-                  className="rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover"
-                >
-                  Open mock checkout
-                </button>
-              )}
-            </div>
-          )}
-          {paymentOrder.status === 'CANCELLED' && (
-            <div className="mt-7">
-              <p className="text-sm text-gray-600">The payment failed and the reserved stock was restored.</p>
-              <button
-                type="button"
-                onClick={retryCheckoutAfterFailure}
-                className="mt-4 rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover"
-              >
-                Return to checkout
-              </button>
-            </div>
-          )}
-        </section>
-        {isPending && isMockPayment && isMockCheckoutOpen && (
-          <RazorpayMockModal
-            order={{ id: paymentOrder.id, amount: razorpayOrder.amount }}
-            isProcessing={isProcessingPayment}
-            error={paymentError}
-            onClose={() => setIsMockCheckoutOpen(false)}
-            onSuccess={() => void handleMockPayment('success')}
-            onFailure={() => void handleMockPayment('failed')}
-          />
-        )}
-      </main>
-    );
+  async function syncCashOnDeliveryOrder(order, payload) {
+    try {
+      const remoteOrder = await createOrder(payload, order.id);
+      if (remoteOrder?.status === 'CONFIRMED' && remoteOrder.id != null) {
+        saveCheckoutOrder({ ...order, server_order_id: remoteOrder.id });
+      }
+    } catch {
+      // The local order remains available if the server session or route is unavailable.
+    }
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (submissionInProgress.current || mockCheckout || cart.length === 0) return;
+
+    const form = event.currentTarget;
+    const shipping = { ...shippingAddress, fullName: fullName.trim(), email: email.trim() };
+    const errors = {};
+    for (const field of shippingFields) {
+      if (!shipping[field.name].trim()) errors[field.name] = field.missing;
+    }
+    if (shipping.email && form.elements.namedItem('email').validity.typeMismatch) {
+      errors.email = 'Enter a valid email address.';
+    }
+    if (postalCode && !indianPincode.test(postalCode)) {
+      errors.postalCode = 'Enter a valid six-digit Indian pincode.';
+    } else if (checkoutDelivery && !checkoutDelivery.available && !checkoutDelivery.retryable) {
+      errors.postalCode = checkoutDelivery.message;
+    }
+
+    setFieldErrors(errors);
+    const firstInvalid = Object.keys(errors)[0];
+    if (firstInvalid) {
+      const message = 'Check the highlighted shipping details to continue.';
+      setSubmitError(message);
+      notify(message);
+      form.elements.namedItem(firstInvalid)?.focus();
+      return;
+    }
+    if (paymentMethod === 'cod' && !codAvailable) {
+      const message = checkingDelivery
+        ? 'Wait for delivery availability to be checked before placing a COD order.'
+        : 'Cash on delivery is unavailable for this postal code. Choose online payment or update your postal code.';
+      setSubmitError(message);
+      return;
+    }
+    if (isApplyingPromo || promoNeedsApplying) {
+      setSubmitError(isApplyingPromo ? 'Wait for your promo code to finish applying.' : 'Apply or remove your promo code to continue.');
+      return;
+    }
+
+    submissionInProgress.current = true;
+    setIsSubmitting(true);
+    setSubmitError('');
+    setPaymentError('');
+    try {
+      const customer = { name: shipping.fullName, email: shipping.email, phone: shipping.phone.trim() };
+      const address = { address: shipping.address.trim(), city: shipping.city.trim(), postal_code: postalCode, phone: customer.phone };
+      const items = cart.map((item) => ({
+        product_id: item.id,
+        product_name: item.name,
+        sku: item.sku,
+        image_url: item.image_url,
+        quantity: item.quantity,
+        unit_price: item.price,
+      }));
+      const delivery = checkoutDelivery?.available ? checkoutDelivery : getDeliveryEstimate(address.city);
+      const orderDetails = {
+        local_only: true,
+        guest_checkout: !authUser?.email || authUser.email.toLowerCase() !== customer.email.toLowerCase(),
+        items,
+        customer_name: customer.name,
+        customer_email: customer.email,
+        delivery_address: address,
+        delivery_eta: delivery.expressAvailable ? expressDeliveryWindow : standardDeliveryWindow,
+        delivery_tier: delivery.badge,
+        total_amount: total,
+        shipping_fee: shippingFee,
+      };
+      const orderPayload = {
+        coupon_code: appliedCoupon?.code,
+        bundle_product_ids: bundles?.length ? bundles : undefined,
+        customer_name: customer.name,
+        customer_email: customer.email,
+        shipping_address: address,
+        delivery_eta: orderDetails.delivery_eta,
+        items: items.map(({ product_id, quantity }) => ({ product_id, quantity })),
+      };
+
+      if (paymentMethod === 'cod') {
+        const order = recordCheckoutOrder({
+          ...orderDetails,
+          id: `order_PitorCOD${crypto.randomUUID()}`,
+          status: 'CONFIRMED',
+          payment_method: 'cod',
+        });
+        completeOrder(order);
+        void syncCashOnDeliveryOrder(order, { ...orderPayload, payment_method: 'cod' });
+      } else {
+        const gateway = createMockOrder({ amount: Math.round(total * 100), customer, items, address });
+        setMockCheckout({ gateway, orderPayload, order: { ...orderDetails, id: gateway.razorpay_order_id } });
+      }
+    } catch (error) {
+      setSubmitError(error.message || 'Could not start checkout. Please try again.');
+    } finally {
+      submissionInProgress.current = false;
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleMockPayment(method, status) {
+    if (!mockCheckout || paymentInProgress.current) return;
+    paymentInProgress.current = true;
+    setIsProcessingPayment(true);
+    setPaymentError('');
+    try {
+      const completed = await verifyMockPayment({
+        razorpay_order_id: mockCheckout.gateway.razorpay_order_id,
+        method,
+        status,
+        gateway: mockCheckout.gateway,
+        order: mockCheckout.order,
+        orderPayload: mockCheckout.orderPayload,
+      });
+      completeOrder(completed);
+    } catch (error) {
+      setPaymentError(error.message || 'Could not verify this test payment.');
+    } finally {
+      paymentInProgress.current = false;
+      setIsProcessingPayment(false);
+    }
   }
 
   if (cart.length === 0) {
@@ -717,15 +385,7 @@ export default function CheckoutPage({
         <h1 className="font-serif mt-1 text-3xl font-bold text-ink">Complete your order</h1>
       </div>
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 items-start gap-5 xl:grid-cols-5 xl:gap-8">
-        {submitError && (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 xl:col-span-5"
-          >
-            {submitError}
-          </div>
-        )}
+      <form noValidate onSubmit={handleSubmit} className="grid grid-cols-1 items-start gap-5 xl:grid-cols-5 xl:gap-8">
         <div className="min-w-0 space-y-5 xl:col-span-3 xl:space-y-6">
           <section className="rounded-xl border border-warm bg-white p-5 sm:p-6">
             <h2 className="font-serif text-lg font-bold text-ink">Review your order</h2>
@@ -766,32 +426,33 @@ export default function CheckoutPage({
               </label>
             )}
             <fieldset disabled={isSavingAddress} className="mt-5 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+              {shippingFields.map(({ name, label, type = 'text', inputMode, autoComplete }) => {
+                const error = fieldErrors[name];
+                const fieldId = `checkout-${name}`;
+                return (
+                  <div key={name} className={`text-sm font-medium text-gray-700 ${name === 'address' ? 'sm:col-span-2' : ''}`}>
+                    <label htmlFor={fieldId}>{label}</label>
+                    <input
+                      required
+                      id={fieldId}
+                      name={name}
+                      type={type}
+                      inputMode={inputMode}
+                      autoComplete={autoComplete}
+                      value={name === 'email' ? email : name === 'fullName' ? fullName : shippingAddress[name]}
+                      onChange={changeShippingAddress}
+                      aria-invalid={Boolean(error)}
+                      aria-describedby={error ? `${fieldId}-error` : undefined}
+                      className={`${inputClassName} mt-1.5 aria-invalid:border-red-600 aria-invalid:focus:ring-red-100`}
+                    />
+                    {error && <span id={`${fieldId}-error`} className="mt-1 block text-red-700">{error}</span>}
+                  </div>
+                );
+              })}
               <label className="text-sm font-medium text-gray-700">
-                Full Name
-                <input required autoComplete="name" name="fullName" value={shippingAddress.fullName} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
+                Phone <span className="font-normal text-stone-600">(optional)</span>
+                <input type="tel" autoComplete="tel" maxLength={20} name="phone" value={shippingAddress.phone} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
               </label>
-              <label className="text-sm font-medium text-gray-700">
-                Email
-                <input readOnly type="email" autoComplete="email" name="email" value={authUser?.email ?? ''} className={`${inputClassName} mt-1.5`} />
-              </label>
-              <label className="text-sm font-medium text-gray-700 sm:col-span-2">
-                Address
-                <input required autoComplete="street-address" name="address" value={shippingAddress.address} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
-              </label>
-              <label className="text-sm font-medium text-gray-700">
-                City
-                <input required autoComplete="address-level2" name="city" value={shippingAddress.city} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
-              </label>
-              <label className="text-sm font-medium text-gray-700">
-                Postal Code
-                <input required inputMode="numeric" pattern="[1-9][0-9]{5}" title="Enter a six-digit Indian pincode that starts with 1–9" autoComplete="postal-code" name="postalCode" value={shippingAddress.postalCode} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
-              </label>
-              {authUser && (
-                <label className="text-sm font-medium text-gray-700">
-                  Phone <span className="font-normal text-stone-600">(for saved addresses)</span>
-                  <input type="tel" autoComplete="tel" maxLength={20} name="phone" value={shippingAddress.phone} onChange={changeShippingAddress} className={`${inputClassName} mt-1.5`} />
-                </label>
-              )}
             </fieldset>
             {authUser && !selectedAddressId && (
               <div className="mt-4 flex flex-wrap items-end gap-3">
@@ -804,7 +465,7 @@ export default function CheckoutPage({
                   <input type="checkbox" checked={defaultAddress} disabled={isSavingAddress} onChange={(event) => setDefaultAddress(event.target.checked)} className="accent-forest" />
                   Make default
                 </label>
-                <button type="button" disabled={!pitorSessionReady || isLoadingAddresses || isSavingAddress} onClick={saveShippingAddress} className="rounded-lg border border-forest px-3 py-2 text-sm font-semibold text-forest hover:bg-blue-50 disabled:opacity-60">
+                <button type="button" disabled={!activeAddressBook || isSavingAddress} onClick={saveShippingAddress} className="rounded-lg border border-forest px-3 py-2 text-sm font-semibold text-forest hover:bg-blue-50 disabled:opacity-60">
                   {isSavingAddress ? 'Saving…' : 'Save address'}
                 </button>
               </div>
@@ -819,27 +480,6 @@ export default function CheckoutPage({
             <CreditCard className="h-5 w-5 text-forest" />
             <h2 className="font-serif text-lg font-bold text-ink">Payment Details</h2>
           </div>
-          <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3">
-            <p className="text-sm font-semibold text-blue-900">
-              {reservedUntil ? `Stock reserved for ${reservedUntil}` : 'Stock reservation'}
-            </p>
-            <p className="mt-1 text-sm text-blue-800">
-              {!pitorSessionReady ? 'Stock reservation starts when your Pitor account connects.' : isReserving ? 'Securing items…' : `Reservation expires in ${countdown}`}
-            </p>
-            {reservationError && (
-              <p role="alert" className="mt-2 text-sm text-red-700">{reservationError}</p>
-            )}
-            {remainingSeconds === 0 && !isReserving && (
-              <button
-                type="button"
-                onClick={reserveCartStock}
-                disabled={isReserving}
-                className="mt-3 rounded-md border border-blue-300 bg-white px-3 py-1.5 text-sm font-semibold text-blue-700 hover:bg-blue-100 disabled:cursor-wait disabled:opacity-70"
-              >
-                {isReserving ? 'Reserving stock…' : 'Re-reserve Stock'}
-              </button>
-            )}
-          </div>
           <div className="mt-5">
             <label htmlFor="promo-code" className="text-sm font-medium text-gray-700">Promo Code</label>
             <div className="mt-1.5 flex gap-2">
@@ -849,7 +489,7 @@ export default function CheckoutPage({
                 maxLength={50}
                 autoCapitalize="characters"
                 spellCheck={false}
-                disabled={isApplyingPromo || isSubmitting}
+                disabled={!pitorSessionReady || isApplyingPromo || isSubmitting}
                 onChange={(event) => {
                   setPromoCode(event.target.value);
                   setCouponQuote(null);
@@ -901,19 +541,45 @@ export default function CheckoutPage({
               </button>
             )}
           </div>
-          <OrderActionBar total={total}>
+          <fieldset disabled={isSubmitting} className="mt-5 space-y-2">
+            <legend className="mb-2 text-sm font-semibold">Payment method</legend>
+            <label className={`flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm ${paymentMethod === 'online' ? 'border-forest bg-cream' : 'border-warm'}`}>
+              <input type="radio" name="paymentMethod" checked={paymentMethod === 'online'} onChange={() => { setPaymentMethod('online'); setSubmitError(''); }} className="accent-forest" />
+              Pay Online (Razorpay — UPI / Card / Netbanking)
+            </label>
+            <label className={`flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm ${paymentMethod === 'cod' ? 'border-forest bg-cream' : 'border-warm'} ${codAvailable ? 'cursor-pointer' : 'opacity-60'}`}>
+              <input type="radio" name="paymentMethod" checked={paymentMethod === 'cod'} onChange={() => { setPaymentMethod('cod'); setSubmitError(''); }} disabled={!codAvailable} aria-describedby={codAvailable ? undefined : 'checkout-cod-availability'} className="accent-forest" />
+              Cash on Delivery (COD)
+              {codAvailable && <span className="rounded-full bg-cream px-2 py-0.5 text-xs text-forest">₹0 fee</span>}
+            </label>
+            {!codAvailable && (
+              <p id="checkout-cod-availability" className="text-xs text-stone-600">
+                {checkingDelivery ? 'Checking COD availability…' : 'COD requires a verified, eligible postal code.'}
+              </p>
+            )}
+          </fieldset>
+          <OrderActionBar total={total} error={submitError}>
             <button
               type="submit"
-              disabled={!pitorSessionReady || isSubmitting || isReserving || isApplyingPromo || promoNeedsApplying || !reservationReady || !checkoutDelivery?.available}
-              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-forest px-2 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-forest-hover disabled:cursor-not-allowed disabled:opacity-70 sm:text-base"
+              disabled={isSubmitting}
+              aria-busy={isSubmitting}
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-forest px-2 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-forest-hover disabled:cursor-wait disabled:opacity-70 sm:text-base"
             >
               <LockKeyhole className="size-4 shrink-0" aria-hidden="true" />
-              {isSubmitting ? 'Placing order…' : isReserving ? 'Reserving stock…' : total === 0 ? 'Place Order' : 'Pay & Place Order'}
+              {isSubmitting ? 'Processing...' : paymentMethod === 'cod' ? 'Place Order' : `Pay ${formatRupees(total)}`}
             </button>
           </OrderActionBar>
-          <p className="mt-3 text-center text-xs text-gray-500">Your payment information is handled securely.</p>
         </aside>
       </form>
+      {mockCheckout && (
+        <RazorpayMockModal
+          order={mockCheckout.gateway}
+          isProcessing={isProcessingPayment}
+          error={paymentError}
+          onClose={() => setMockCheckout(null)}
+          onSubmit={handleMockPayment}
+        />
+      )}
     </main>
   );
 }

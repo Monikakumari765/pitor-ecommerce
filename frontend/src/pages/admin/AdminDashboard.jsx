@@ -34,6 +34,7 @@ import AdminCoupons from './AdminCoupons';
 
 const ORDER_STATUSES = [
   'PENDING',
+  'CONFIRMED',
   'PAID',
   'PACKED',
   'SHIPPED',
@@ -95,6 +96,7 @@ function StatusBadge({ status }) {
     'Out of Stock': 'bg-red-50 text-red-700',
     PAID: 'bg-green-50 text-green-700',
     PENDING: 'bg-amber-50 text-amber-700',
+    CONFIRMED: 'bg-blue-50 text-blue-700',
     PACKED: 'bg-blue-50 text-blue-700',
     SHIPPED: 'bg-indigo-50 text-indigo-700',
     DELIVERED: 'bg-emerald-50 text-emerald-700',
@@ -344,7 +346,7 @@ export default function AdminDashboard({
   });
   const lowStockCount = inventory.filter((product) => product.availableStock <= 5).length;
   const totalRevenue = orders
-    .filter((order) => order.status !== 'PENDING' && order.status !== 'CANCELLED')
+    .filter((order) => order.payment_method === 'cod' ? order.status === 'DELIVERED' : !['PENDING', 'CANCELLED'].includes(order.status))
     .reduce((sum, order) => sum + Number(order.total_amount ?? order.total ?? 0), 0);
   const activeCustomers = new Map(
     orders.map((order) => [
@@ -363,7 +365,7 @@ export default function AdminDashboard({
     );
     if (customer) {
       customer.orders += 1;
-      if (order.status !== 'PENDING' && order.status !== 'CANCELLED') {
+      if (order.payment_method === 'cod' ? order.status === 'DELIVERED' : !['PENDING', 'CANCELLED'].includes(order.status)) {
         customer.spent += Number(order.total_amount ?? order.total ?? 0);
       }
     }

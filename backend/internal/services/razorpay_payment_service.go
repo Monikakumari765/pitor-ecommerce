@@ -11,7 +11,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const MockRazorpayOrderPrefix = "order_mock_"
+const MockRazorpayOrderPrefix = "order_Pitor"
+
+func IsMockRazorpayOrderID(id string) bool {
+	return strings.HasPrefix(id, MockRazorpayOrderPrefix) || strings.HasPrefix(id, "order_mock_")
+}
 
 var (
 	ErrRazorpayOrderNotFound = errors.New("Razorpay order not found")
@@ -73,7 +77,7 @@ func (service *RazorpayPaymentService) VerifyPayment(
 	if storedOrderID != razorpayOrderID {
 		return RazorpayPaymentResult{}, ErrRazorpayOrderMismatch
 	}
-	if strings.HasPrefix(storedOrderID, MockRazorpayOrderPrefix) &&
+	if IsMockRazorpayOrderID(storedOrderID) &&
 		razorpayPaymentID != authorizedPaymentID && razorpayPaymentID != storedPaymentID {
 		return RazorpayPaymentResult{}, ErrRazorpayOrderMismatch
 	}

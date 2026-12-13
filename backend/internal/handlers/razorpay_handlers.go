@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -35,6 +36,8 @@ var (
 	errMockModeOnly          = errors.New("mock authorization is available only in mock mode")
 	errRazorpayProvider      = errors.New("Razorpay provider request failed")
 	errRazorpayNotCaptured   = errors.New("Razorpay payment has not been captured")
+	mockCheckoutOrderID      = regexp.MustCompile(`^order_Pitor[0-9]{13}(_[A-Z0-9]{8})?$`)
+	mockCheckoutPaymentID    = regexp.MustCompile(`^pay_Pitor[A-Z0-9]{8}$`)
 )
 
 type RazorpayConfig struct {
@@ -66,9 +69,22 @@ type createRazorpayOrderRequest struct {
 	OrderID int `json:"order_id"`
 }
 
+type mockCheckoutRegistration struct {
+	RazorpayOrderID string `json:"razorpay_order_id"`
+	Amount          int64  `json:"amount"`
+	Currency        string `json:"currency"`
+}
+
+type mockCheckoutPayment struct {
+	mockCheckoutRegistration
+	Registration      string `json:"registration"`
+	RazorpayPaymentID string `json:"razorpay_payment_id"`
+}
+
 type mockAuthorizeRequest struct {
 	RazorpayOrderID string `json:"razorpay_order_id"`
 	Status          string `json:"status"`
+	Method          string `json:"method"`
 }
 
 type razorpayVerificationRequest struct {
@@ -84,6 +100,7 @@ type mockAuthorizeResponse struct {
 	RazorpaySignature string `json:"razorpay_signature"`
 	Status            string `json:"status"`
 	OrderStatus       string `json:"order_status"`
+	Method            string `json:"method,omitempty"`
 }
 
 func NewRazorpayHandlers(
@@ -144,6 +161,7 @@ func (handlers *RazorpayHandlers) Mode() string {
 }
 
 func (handlers *RazorpayHandlers) RegisterRoutes(router gin.IRouter) {
+	router.POST("/api/payments/mock-order", middleware.AuthRequired(), handlers.RegisterMockCheckout)
 	api := router.Group("/api/payments/razorpay", middleware.AuthRequired())
 	api.POST("/create-order", handlers.CreateOrder)
 	api.POST("/mock-authorize", handlers.MockAuthorize)
@@ -157,6 +175,67 @@ func (handlers *RazorpayHandlers) CreateOrder(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "order_id must be a positive integer"})
 		return
 	}
+	handlers.createOrder(c, request)
+}
+
+func (handlers *RazorpayHandlers) RegisterMockCheckout(c *gin.Context) {
+	if handlers.mode != "mock" {
+		handlers.writeError(c, errMockModeOnly)
+		return
+	}
+	var request struct {
+		createRazorpayOrderRequest
+		mockCheckoutRegistration
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4<<10)
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid mock checkout request"})
+		return
+	}
+	if request.OrderID > 0 {
+		handlers.createOrder(c, request.createRazorpayOrderRequest)
+		return
+	}
+	if !request.mockCheckoutRegistration.valid() {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "a Pitor mock order ID and an INR amount in paise are required"})
+		return
+	}
+	email, ok := authenticatedEmail(c, handlers.pool)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"razorpay_order_id": request.RazorpayOrderID,
+		"amount":            request.Amount,
+		"currency":          request.Currency,
+		"mode":              "mock",
+		"registration":      handlers.signMockCheckout(request.mockCheckoutRegistration, email),
+	})
+}
+
+func (request mockCheckoutRegistration) valid() bool {
+	return mockCheckoutOrderID.MatchString(request.RazorpayOrderID) && request.Currency == "INR" && request.Amount >= 0
+}
+
+func (handlers *RazorpayHandlers) signMockCheckout(order mockCheckoutRegistration, email string) string {
+	return signRazorpayPayment(handlers.keySecret, "mock-checkout:"+order.RazorpayOrderID,
+		fmt.Sprintf("%d|%s|%s", order.Amount, order.Currency, strings.ToLower(email)))
+}
+
+func (handlers *RazorpayHandlers) verifyMockCheckout(payment mockCheckoutPayment, method, email, idempotencyKey string) bool {
+	if handlers.mode != "mock" || !payment.mockCheckoutRegistration.valid() ||
+		payment.RazorpayOrderID != idempotencyKey || !mockCheckoutPaymentID.MatchString(payment.RazorpayPaymentID) {
+		return false
+	}
+	switch method {
+	case "upi", "card", "netbanking":
+		return hmac.Equal([]byte(handlers.signMockCheckout(payment.mockCheckoutRegistration, email)), []byte(payment.Registration))
+	default:
+		return false
+	}
+}
+
+func (handlers *RazorpayHandlers) createOrder(c *gin.Context, request createRazorpayOrderRequest) {
 	idempotencyKey := strings.TrimSpace(c.GetHeader("Idempotency-Key"))
 	if idempotencyKey == "" || len(idempotencyKey) > 100 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "use the Idempotency-Key from order creation"})
@@ -202,7 +281,7 @@ func (handlers *RazorpayHandlers) CreateOrder(c *gin.Context) {
 		return
 	}
 	if existingRazorpayOrderID != "" {
-		isMock := strings.HasPrefix(existingRazorpayOrderID, services.MockRazorpayOrderPrefix)
+		isMock := services.IsMockRazorpayOrderID(existingRazorpayOrderID)
 		if isMock == (handlers.mode == "mock") {
 			c.JSON(http.StatusOK, razorpayOrderResponse(existingRazorpayOrderID, amount, handlers.keyID, handlers.mode))
 			return
@@ -215,7 +294,7 @@ func (handlers *RazorpayHandlers) CreateOrder(c *gin.Context) {
 
 	var providerOrderID string
 	if handlers.mode == "mock" {
-		providerOrderID, err = randomRazorpayID(services.MockRazorpayOrderPrefix)
+		providerOrderID, err = randomRazorpayID(fmt.Sprintf("%s%d_", services.MockRazorpayOrderPrefix, time.Now().UnixMilli()))
 	} else {
 		providerOrderID, err = handlers.createLiveOrder(ctx, request.OrderID, amount)
 	}
@@ -274,7 +353,7 @@ func (handlers *RazorpayHandlers) createLiveOrder(
 	if err := handlers.readProviderResponse(request, &result); err != nil {
 		return "", err
 	}
-	if !strings.HasPrefix(result.ID, "order_") || strings.HasPrefix(result.ID, services.MockRazorpayOrderPrefix) || len(result.ID) > 100 {
+	if !strings.HasPrefix(result.ID, "order_") || services.IsMockRazorpayOrderID(result.ID) || len(result.ID) > 100 {
 		return "", fmt.Errorf("%w: invalid order response", errRazorpayProvider)
 	}
 	return result.ID, nil
@@ -336,14 +415,15 @@ func (handlers *RazorpayHandlers) MockAuthorize(c *gin.Context) {
 	var request mockAuthorizeRequest
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4<<10)
 	if err := c.ShouldBindJSON(&request); err != nil ||
-		!strings.HasPrefix(request.RazorpayOrderID, services.MockRazorpayOrderPrefix) ||
+		!services.IsMockRazorpayOrderID(request.RazorpayOrderID) ||
 		len(request.RazorpayOrderID) > 100 ||
-		(request.Status != "success" && request.Status != "failed") {
+		(request.Status != "success" && request.Status != "failed") ||
+		(request.Method != "" && request.Method != "upi" && request.Method != "card" && request.Method != "netbanking") {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "razorpay_order_id and status success or failed are required"})
 		return
 	}
 
-	paymentID, err := randomRazorpayID("pay_mock_")
+	paymentID, err := randomRazorpayID("pay_Pitor")
 	if err != nil {
 		handlers.writeError(c, err)
 		return
@@ -354,7 +434,7 @@ func (handlers *RazorpayHandlers) MockAuthorize(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	var orderStatus string
+	var orderStatus, method string
 	if request.Status == "failed" {
 		var orderID int
 		err := handlers.pool.QueryRow(ctx, `SELECT id FROM orders WHERE razorpay_order_id = $1 AND customer_email = $2`,
@@ -376,11 +456,12 @@ func (handlers *RazorpayHandlers) MockAuthorize(c *gin.Context) {
 	} else {
 		err := handlers.pool.QueryRow(ctx,
 			`UPDATE orders
-			 SET mock_authorized_payment_id = COALESCE(mock_authorized_payment_id, $2)
+			 SET payment_method = CASE WHEN mock_authorized_payment_id IS NULL AND $4 <> '' THEN $4 ELSE payment_method END,
+			     mock_authorized_payment_id = COALESCE(mock_authorized_payment_id, $2)
 			 WHERE razorpay_order_id = $1 AND customer_email = $3 AND (status = 'PENDING' OR
 			       (status = 'PAID' AND razorpay_payment_id = mock_authorized_payment_id))
-			 RETURNING status, mock_authorized_payment_id`, request.RazorpayOrderID, paymentID, email,
-		).Scan(&orderStatus, &paymentID)
+			 RETURNING status, mock_authorized_payment_id, payment_method`, request.RazorpayOrderID, paymentID, email, request.Method,
+		).Scan(&orderStatus, &paymentID, &method)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = services.ErrRazorpayPaymentState
 		}
@@ -396,6 +477,7 @@ func (handlers *RazorpayHandlers) MockAuthorize(c *gin.Context) {
 		RazorpaySignature: signRazorpayPayment(handlers.keySecret, request.RazorpayOrderID, paymentID),
 		Status:            request.Status,
 		OrderStatus:       orderStatus,
+		Method:            method,
 	})
 }
 
@@ -437,7 +519,7 @@ func (handlers *RazorpayHandlers) VerifyPayment(c *gin.Context) {
 		return
 	}
 	if storedOrderID != request.RazorpayOrderID ||
-		strings.HasPrefix(storedOrderID, services.MockRazorpayOrderPrefix) != (handlers.mode == "mock") {
+		services.IsMockRazorpayOrderID(storedOrderID) != (handlers.mode == "mock") {
 		handlers.writeError(c, services.ErrRazorpayOrderMismatch)
 		return
 	}

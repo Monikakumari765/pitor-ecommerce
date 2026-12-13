@@ -22,6 +22,7 @@ var (
 	ErrInvalidBundle       = errors.New("each bundle needs three different products with sufficient cart quantities")
 	ErrInvalidOrder        = errors.New("invalid order")
 	ErrOrderNotCancellable = errors.New("order cannot be cancelled")
+	ErrMockOrderTotal      = errors.New("mock checkout total does not match the order")
 )
 
 const (
@@ -49,8 +50,17 @@ type CreateOrderInput struct {
 	CustomerName     string
 	CustomerEmail    string
 	ShippingAddress  string
+	PaymentMethod    string
+	MockPayment      *MockOrderPayment
+	DeliveryETA      string
 	Items            []CreateOrderItemInput
 	BundleProductIDs [][]int
+}
+
+type MockOrderPayment struct {
+	OrderID   string
+	PaymentID string
+	Amount    int64
 }
 
 type CreateOrderItemInput struct {
@@ -80,7 +90,10 @@ type Order struct {
 	Status            string      `json:"status"`
 	CreatedAt         time.Time   `json:"created_at"`
 	Items             []OrderItem `json:"items"`
-	RazorpayPaymentID string      `json:"-"`
+	RazorpayPaymentID string      `json:"razorpay_payment_id,omitempty"`
+	RazorpayOrderID   string      `json:"razorpay_order_id,omitempty"`
+	PaymentMethod     string      `json:"payment_method"`
+	DeliveryETA       string      `json:"delivery_eta,omitempty"`
 }
 
 func NewOrderService(pool *pgxpool.Pool, brokers ...*EventBroker) *OrderService {
@@ -331,7 +344,21 @@ func (service *OrderService) CreateOrder(
 	shippingPaise := shippingFeePaise(subtotalPaise)
 	totalPaise := subtotalPaise - discountPaise + shippingPaise
 	orderStatus := "PENDING"
-	if totalPaise == 0 {
+	paymentMethod := "online"
+	var razorpayOrderID, razorpayPaymentID string
+	switch {
+	case input.MockPayment != nil:
+		if input.MockPayment.Amount != totalPaise {
+			return Order{}, false, ErrMockOrderTotal
+		}
+		orderStatus = "CONFIRMED"
+		paymentMethod = input.PaymentMethod
+		razorpayOrderID = input.MockPayment.OrderID
+		razorpayPaymentID = input.MockPayment.PaymentID
+	case input.PaymentMethod == "cod":
+		orderStatus = "CONFIRMED"
+		paymentMethod = "cod"
+	case totalPaise == 0:
 		orderStatus = "PAID"
 	}
 
@@ -339,8 +366,10 @@ func (service *OrderService) CreateOrder(
 	if err := tx.QueryRow(
 		ctx,
 		`INSERT INTO orders (idempotency_key, customer_name, customer_email, shipping_address, total_amount,
-		                     coupon_code, discount_amount, status, shipping_fee)
-		 VALUES ($1, $2, $3, $4, $5::bigint / 100.0, NULLIF($6, ''), $7::bigint / 100.0, $8, $9::bigint / 100.0)
+		                     coupon_code, discount_amount, status, shipping_fee, payment_method, delivery_eta,
+		                     razorpay_order_id, razorpay_payment_id)
+		 VALUES ($1, $2, $3, $4, $5::bigint / 100.0, NULLIF($6, ''), $7::bigint / 100.0, $8, $9::bigint / 100.0, $10, $11,
+		         NULLIF($12, ''), NULLIF($13, ''))
 		 RETURNING id`,
 		input.IdempotencyKey,
 		input.CustomerName,
@@ -351,6 +380,10 @@ func (service *OrderService) CreateOrder(
 		discountPaise,
 		orderStatus,
 		shippingPaise,
+		paymentMethod,
+		input.DeliveryETA,
+		razorpayOrderID,
+		razorpayPaymentID,
 	).Scan(&orderID); err != nil {
 		var pgError *pgconn.PgError
 		if errors.As(err, &pgError) && pgError.Code == "23505" {
@@ -428,7 +461,7 @@ func (service *OrderService) ListOrders(ctx context.Context) ([]Order, error) {
 	rows, err := service.pool.Query(
 		ctx,
 		`SELECT id, customer_name, customer_email, shipping_address,
-		        total_amount, status, created_at, COALESCE(coupon_code, ''), discount_amount, shipping_fee
+		        total_amount, status, created_at, COALESCE(coupon_code, ''), discount_amount, shipping_fee, payment_method
 		 FROM orders
 		 ORDER BY created_at DESC, id DESC`,
 	)
@@ -451,6 +484,7 @@ func (service *OrderService) ListOrders(ctx context.Context) ([]Order, error) {
 			&order.CouponCode,
 			&order.DiscountAmount,
 			&order.ShippingFee,
+			&order.PaymentMethod,
 		); err != nil {
 			return nil, fmt.Errorf("scan order: %w", err)
 		}
@@ -473,6 +507,7 @@ func (service *OrderService) ListCustomerOrders(ctx context.Context, customerEma
 	rows, err := service.pool.Query(ctx,
 		`SELECT o.id, o.idempotency_key, o.customer_name, o.customer_email,
 		        o.shipping_address, o.total_amount, o.status, o.created_at, COALESCE(o.coupon_code, ''), o.discount_amount, o.shipping_fee,
+		        o.payment_method, o.delivery_eta, COALESCE(o.razorpay_order_id, ''), COALESCE(o.razorpay_payment_id, ''),
 		        oi.product_id, p.name, p.sku, p.image_url, oi.quantity, oi.unit_price
 		 FROM orders AS o
 		 JOIN order_items AS oi ON oi.order_id = o.id
@@ -496,6 +531,7 @@ func (service *OrderService) ListCustomerOrders(ctx context.Context, customerEma
 			&order.CouponCode,
 			&order.DiscountAmount,
 			&order.ShippingFee,
+			&order.PaymentMethod, &order.DeliveryETA, &order.RazorpayOrderID, &order.RazorpayPaymentID,
 			&item.ProductID, &item.ProductName, &item.SKU, &item.ImageURL, &item.Quantity, &item.UnitPrice,
 		); err != nil {
 			return nil, fmt.Errorf("scan customer order: %w", err)
@@ -737,7 +773,7 @@ func getOrderByID(
 		ctx,
 		`SELECT id, idempotency_key, customer_name, customer_email, shipping_address,
 		        total_amount, status, created_at, COALESCE(coupon_code, ''), discount_amount,
-		        shipping_fee, COALESCE(razorpay_payment_id, '')
+		        shipping_fee, COALESCE(razorpay_payment_id, ''), COALESCE(razorpay_order_id, ''), payment_method, delivery_eta
 		 FROM orders WHERE id = $1`,
 		orderID,
 	).Scan(
@@ -753,6 +789,7 @@ func getOrderByID(
 		&order.DiscountAmount,
 		&order.ShippingFee,
 		&order.RazorpayPaymentID,
+		&order.RazorpayOrderID, &order.PaymentMethod, &order.DeliveryETA,
 	); err != nil {
 		return Order{}, err
 	}
@@ -804,7 +841,7 @@ func getOrderItems(
 
 func isValidOrderStatus(status string) bool {
 	switch status {
-	case "PENDING", "PAID", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED":
+	case "PENDING", "CONFIRMED", "PAID", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED":
 		return true
 	default:
 		return false
@@ -818,7 +855,7 @@ func isAllowedTransition(current, next string) bool {
 	switch current {
 	case "PENDING":
 		return next == "PAID"
-	case "PAID":
+	case "PAID", "CONFIRMED":
 		return next == "PACKED"
 	case "PACKED":
 		return next == "SHIPPED"
@@ -830,5 +867,5 @@ func isAllowedTransition(current, next string) bool {
 }
 
 func isCustomerCancellable(status string) bool {
-	return status == "PENDING" || status == "PAID"
+	return status == "PENDING" || status == "PAID" || status == "CONFIRMED"
 }

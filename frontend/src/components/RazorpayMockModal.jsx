@@ -1,65 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { CreditCard, Landmark, LoaderCircle, ShieldCheck, Smartphone, X } from 'lucide-react';
+import { formatRupees } from '../utils/currency';
 
-const paymentMethods = [
-  { id: 'upi', label: 'UPI / QR' },
-  { id: 'card', label: 'Card' },
-  { id: 'netbanking', label: 'NetBanking' },
+const methods = [
+  { id: 'upi', label: 'UPI', Icon: Smartphone },
+  { id: 'card', label: 'Card', Icon: CreditCard },
+  { id: 'netbanking', label: 'Netbanking', Icon: Landmark },
 ];
+const banks = ['HDFC Bank', 'ICICI Bank', 'SBI', 'Axis Bank'];
+const upiApps = [['GPay', 'gpay@test'], ['PhonePe', 'phonepe@test'], ['Paytm', 'paytm@test']];
+const testCard = { number: '4111 •••• •••• 1111', expiry: '12/28', cvv: '123' };
+const fieldClass = 'mt-1 block min-h-11 w-full min-w-0 rounded-md border border-warm bg-paper px-3 text-sm text-ink';
+const optionClass = 'rounded-md border border-warm bg-paper px-3 py-2 text-sm font-semibold text-forest hover:border-forest';
 
-const qrCells = [
-  1, 1, 1, 0, 1, 1, 0, 1, 0, 1,
-  1, 1, 0, 1, 0, 0, 1, 1, 0, 1,
-  1, 0, 1, 1, 1, 1, 0, 0, 1, 0,
-  0, 1, 1, 0, 1, 1, 0, 1, 1, 1,
-  1, 0, 0, 1, 1,
-];
-
-export default function RazorpayMockModal({
-  order,
-  isProcessing = false,
-  error = '',
-  onClose,
-  onSuccess,
-  onFailure,
-}) {
-  const [activeMethod, setActiveMethod] = useState('upi');
+export default function RazorpayMockModal({ order, isProcessing, error, onClose, onSubmit }) {
   const dialogRef = useRef(null);
+  const [method, setMethod] = useState('upi');
+  const [upiId, setUpiId] = useState('success@razorpay');
+  const [cardFilled, setCardFilled] = useState(false);
+  const [bank, setBank] = useState(banks[0]);
+  const [outcome, setOutcome] = useState('success');
+  const amount = formatRupees(order.amount / 100);
+  const methodReady = method === 'upi' ? /^[a-z0-9._-]+@[a-z0-9._-]+$/i.test(upiId.trim()) : method !== 'card' || cardFilled;
+
   useEffect(() => {
     const dialog = dialogRef.current;
     dialog.showModal();
     return () => dialog.close();
   }, []);
 
-  const selectTabWithKeyboard = (event, index) => {
-    const lastTab = paymentMethods.length - 1;
-    let nextIndex;
-    switch (event.key) {
-      case 'ArrowLeft':
-        nextIndex = index === 0 ? lastTab : index - 1;
-        break;
-      case 'ArrowRight':
-        nextIndex = index === lastTab ? 0 : index + 1;
-        break;
-      case 'Home':
-        nextIndex = 0;
-        break;
-      case 'End':
-        nextIndex = lastTab;
-        break;
-      default:
-        return;
-    }
+  function moveTab(event, index) {
+    const last = methods.length - 1;
+    const positions = { ArrowLeft: (index + last) % methods.length, ArrowRight: (index + 1) % methods.length, Home: 0, End: last };
+    if (!Object.hasOwn(positions, event.key)) return;
     event.preventDefault();
-    const nextMethod = paymentMethods[nextIndex].id;
-    setActiveMethod(nextMethod);
-    dialogRef.current.querySelector(`#razorpay-tab-${nextMethod}`).focus();
-  };
-  const amount = new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 2,
-  }).format(order.amount / 100);
+    const next = methods[positions[event.key]].id;
+    setMethod(next);
+    dialogRef.current.querySelector(`#razorpay-tab-${next}`)?.focus();
+  }
 
   return (
     <dialog
@@ -69,148 +47,115 @@ export default function RazorpayMockModal({
         event.preventDefault();
         if (!isProcessing) onClose();
       }}
-      className="mobile-sheet m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-2xl backdrop:bg-slate-950/60"
+      className="mobile-sheet m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-warm bg-paper text-ink shadow-xl backdrop:bg-black/65"
     >
-      <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4 sm:px-7">
-        <h2 id="razorpay-modal-title" className="text-xl font-bold tracking-tight text-slate-900">Pitor Store</h2>
-        <div className="flex items-center gap-2 sm:gap-4">
-          <span className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-extrabold tracking-wider text-amber-800">
-            TEST / MOCK MODE
-          </span>
-          <button
-            type="button"
-            aria-label="Close checkout"
-            disabled={isProcessing}
-            onClick={onClose}
-            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
-          >
-            <X className="h-5 w-5" />
+      <header className="bg-[#1b1c18] p-4 text-[#f4f1ea] sm:p-6">
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full border border-[#d4b982]/50 font-serif text-xl text-[#d4b982]" aria-hidden="true">P</span>
+          <div className="min-w-0 flex-1">
+            <h2 id="razorpay-modal-title" className="font-serif text-xl font-semibold">Pitor Editorial Marketplace</h2>
+            <p className="mt-1 text-xs text-[#d4b982]">Razorpay Secure Checkout · Test mode</p>
+          </div>
+          <button type="button" aria-label="Close checkout" disabled={isProcessing} onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-md hover:bg-white/10 focus-visible:outline-white">
+            <X size={20} aria-hidden="true" />
           </button>
+        </div>
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-2 border-t border-white/15 pt-3">
+          <p className="min-w-0 break-all text-xs">Order {order.razorpay_order_id}</p>
+          <p className="font-serif text-2xl font-bold tabular-nums">{amount}</p>
         </div>
       </header>
 
-      <div className="grid md:grid-cols-[220px_1fr]">
-        <aside className="border-b border-gray-100 bg-slate-50 p-5 md:border-b-0 md:border-r sm:p-7">
-          <p className="text-sm font-medium text-slate-500">Amount to pay</p>
-          <p className="mt-1 text-3xl font-bold text-slate-900">{amount}</p>
-          <p className="mt-2 text-xs text-slate-500">Order #{order.id}</p>
-          <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-blue-900">
-            Use the test details below to simulate a payment. No money will be charged.
-          </div>
-        </aside>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-warm bg-cream px-4 py-3 text-sm sm:px-6">
+        <span className="font-semibold">Contact</span>
+        {order.customer?.name && <span>{order.customer.name}</span>}
+        <span className="min-w-0 break-all">{order.customer?.email}</span>
+        {order.customer?.phone && <span>{order.customer.phone}</span>}
+      </div>
 
-        <div className="p-5 sm:p-7">
-          <h3 className="text-lg font-bold text-slate-900">
-            Choose a payment method
-          </h3>
-          <div role="tablist" aria-label="Payment methods" className="mt-4 grid grid-cols-3 gap-2">
-            {paymentMethods.map((method, index) => (
+      <form className="p-4 sm:p-6" onSubmit={(event) => {
+        event.preventDefault();
+        if (!isProcessing && (methodReady || outcome === 'failed')) onSubmit(method, outcome);
+      }}>
+        <fieldset disabled={isProcessing} className="min-w-0">
+          <legend className="sr-only">Simulated payment details</legend>
+          <div className="grid grid-cols-3 gap-1.5" role="tablist" aria-label="Payment methods">
+            {methods.map(({ id, label, Icon }, index) => (
               <button
-                key={method.id}
+                key={id}
+                id={`razorpay-tab-${id}`}
                 type="button"
-                id={`razorpay-tab-${method.id}`}
                 role="tab"
                 aria-controls="razorpay-method-details"
-                tabIndex={activeMethod === method.id ? 0 : -1}
-                onKeyDown={(event) => selectTabWithKeyboard(event, index)}
-                aria-selected={activeMethod === method.id}
-                onClick={() => setActiveMethod(method.id)}
-                className={`rounded-lg border px-2 py-2.5 text-xs font-semibold transition sm:text-sm ${
-                  activeMethod === method.id
-                    ? 'border-blue-600 bg-blue-50 text-blue-700'
-                    : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                }`}
+                aria-selected={method === id}
+                tabIndex={method === id ? 0 : -1}
+                onKeyDown={(event) => moveTab(event, index)}
+                onClick={() => setMethod(id)}
+                className={`flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-1 rounded-md border px-1.5 text-xs font-semibold sm:px-3 sm:text-sm ${method === id ? 'border-forest bg-cream text-forest' : 'border-warm'}`}
               >
-                {method.label}
+                <Icon size={15} aria-hidden="true" /> {label}
               </button>
             ))}
           </div>
 
-          <div
-            id="razorpay-method-details"
-            role="tabpanel"
-            aria-labelledby={`razorpay-tab-${activeMethod}`}
-            className="mt-5 min-h-36 rounded-xl border border-gray-200 p-4"
-          >
-            {activeMethod === 'upi' && (
-              <div className="grid items-center gap-4 sm:grid-cols-[1fr_auto]">
-                <label className="block text-sm font-medium text-slate-700">
-                  UPI ID
-                  <input
-                    readOnly
-                    value="success@razorpay"
-                    className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                  />
-                </label>
-                <div className="mx-auto grid h-24 w-24 grid-cols-7 gap-0.5 border-4 border-white bg-[#fff] p-1 shadow sm:mx-0" role="img" aria-label="Illustration of a test UPI QR code">
-                  {Array.from({ length: 49 }, (_, index) => (
-                    <span
-                      key={index}
-                      className={qrCells[index % qrCells.length] ? 'bg-black' : ''}
-                    />
-                  ))}
+          <div id="razorpay-method-details" role="tabpanel" aria-labelledby={`razorpay-tab-${method}`} className="mt-4 rounded-lg border border-warm p-3 sm:p-4">
+            {method === 'upi' && (
+              <div className="grid gap-3 min-[430px]:grid-cols-[1fr_auto]">
+                <div className="min-w-0">
+                  <label className="block text-sm font-medium">Test UPI ID
+                    <input value={upiId} onChange={(event) => setUpiId(event.target.value)} autoComplete="off" maxLength={80} className={fieldClass} />
+                  </label>
+                  <div className="mt-2.5 flex flex-wrap gap-2" aria-label="Test UPI apps">
+                    {upiApps.map(([label, address]) => (
+                      <button key={label} type="button" aria-pressed={upiId === address} onClick={() => setUpiId(address)} className={optionClass}>{label}</button>
+                    ))}
+                  </div>
                 </div>
+                <figure className="mx-auto self-center text-center text-xs">
+                  <img src={`${import.meta.env.BASE_URL}pitor-test-qr.png`} alt="QR code containing a Pitor test message" width="96" height="96" className="mx-auto rounded border border-warm" />
+                  <figcaption className="mt-1">Demo QR</figcaption>
+                </figure>
               </div>
             )}
-            {activeMethod === 'card' && (
-              <div className="grid gap-3 sm:grid-cols-3">
-                <label className="text-xs font-medium text-slate-600 sm:col-span-3">
-                  Card number
-                  <input readOnly value="4111 1111 1111 1111" className="mt-1 block w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-slate-800" />
-                </label>
-                <label className="text-xs font-medium text-slate-600">
-                  Name on card
-                  <input readOnly value="PITOR TEST" className="mt-1 block w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-slate-800" />
-                </label>
-                <label className="text-xs font-medium text-slate-600">
-                  Expiry
-                  <input readOnly value="12/30" className="mt-1 block w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-slate-800" />
-                </label>
-                <label className="text-xs font-medium text-slate-600">
-                  CVV
-                  <input readOnly value="123" className="mt-1 block w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-slate-800" />
-                </label>
+            {method === 'card' && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm">Use the included test card.</p>
+                  <button type="button" className={optionClass} onClick={() => setCardFilled(true)}>Fill Test Visa Card</button>
+                </div>
+                {Object.entries({ number: 'Card number', expiry: 'Expiry', cvv: 'CVV' }).map(([key, label]) => (
+                  <label key={key} className={`text-sm ${key === 'number' ? 'col-span-2' : ''}`}>{label}
+                    <input readOnly autoComplete="off" value={cardFilled ? testCard[key] : ''} className={fieldClass} />
+                  </label>
+                ))}
               </div>
             )}
-            {activeMethod === 'netbanking' && (
-              <label className="block text-sm font-medium text-slate-700">
-                Select your bank
-                <select className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm">
-                  <option>HDFC Bank</option>
-                  <option>ICICI Bank</option>
-                  <option>State Bank of India</option>
-                  <option>Axis Bank</option>
+            {method === 'netbanking' && (
+              <label className="block text-sm font-medium">Select a test bank
+                <select value={bank} onChange={(event) => setBank(event.target.value)} className={fieldClass}>
+                  {banks.map((name) => <option key={name}>{name}</option>)}
                 </select>
               </label>
             )}
           </div>
+          <label className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-warm pt-3 text-sm">
+            Simulate
+            <select value={outcome} onChange={(event) => setOutcome(event.target.value)} className="min-h-11 rounded-md border border-warm bg-paper px-3">
+              <option value="success">Success</option>
+              <option value="failed">Payment Failed</option>
+            </select>
+          </label>
+        </fieldset>
 
-          {error && (
-            <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
-          )}
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              disabled={isProcessing}
-              onClick={onSuccess}
-              className="rounded-lg bg-blue-600 px-4 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60"
-            >
-              {isProcessing ? 'Processing…' : 'Pay Now (Success)'}
-            </button>
-            <button
-              type="button"
-              disabled={isProcessing}
-              onClick={onFailure}
-              className="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-gray-50 disabled:cursor-wait disabled:opacity-60"
-            >
-              Simulate Failure
-            </button>
-          </div>
-
-        </div>
-      </div>
+        {error && <p role="alert" className="mt-3 rounded-md border border-red-200 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {isProcessing && <p role="status" className="mt-3 flex items-center gap-2 text-sm"><LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> Verifying payment with bank...</p>}
+        <button type="submit" disabled={isProcessing || (outcome === 'success' && !methodReady)} className="mt-4 min-h-11 w-full rounded-md bg-forest px-4 py-2 font-semibold text-white hover:bg-forest-hover disabled:opacity-60">
+          {isProcessing ? 'Verifying…' : `Pay ${amount}`}
+        </button>
+        <p className="mt-3 flex justify-center gap-1.5 text-center text-xs text-stone-600">
+          <ShieldCheck size={15} className="shrink-0" aria-hidden="true" /> Simulated checkout. No money will be charged.
+        </p>
+      </form>
     </dialog>
   );
 }

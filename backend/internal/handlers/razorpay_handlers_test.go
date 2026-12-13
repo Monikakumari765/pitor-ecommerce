@@ -81,6 +81,41 @@ func TestVerifyRazorpayPaymentSignature(t *testing.T) {
 	}
 }
 
+func TestVerifyMockCheckoutRegistration(t *testing.T) {
+	handler := RazorpayHandlers{mode: "mock", keySecret: []byte("test-checkout-key")}
+	var payment mockCheckoutPayment
+	if err := json.Unmarshal([]byte(`{
+		"razorpay_order_id":"order_Pitor1700000000000_ABC01234",
+		"razorpay_payment_id":"pay_PitorABC01234",
+		"amount":64800,
+		"currency":"INR"
+	}`), &payment); err != nil {
+		t.Fatal(err)
+	}
+	const email = "shopper@example.test"
+	payment.Registration = handler.signMockCheckout(payment.mockCheckoutRegistration, email)
+	orderID := payment.RazorpayOrderID
+	for _, method := range []string{"upi", "card", "netbanking"} {
+		if !handler.verifyMockCheckout(payment, method, email, orderID) {
+			t.Fatalf("valid %s registration was rejected", method)
+		}
+	}
+	if handler.verifyMockCheckout(payment, "cod", email, orderID) ||
+		handler.verifyMockCheckout(payment, "upi", "other@example.test", orderID) ||
+		handler.verifyMockCheckout(payment, "upi", email, "other-order") {
+		t.Fatal("accepted a registration outside its payment method, account, or order")
+	}
+	changedAmount := payment
+	changedAmount.Amount++
+	if handler.verifyMockCheckout(changedAmount, "upi", email, orderID) {
+		t.Fatal("accepted a registration after its amount changed")
+	}
+	handler.mode = "live"
+	if handler.verifyMockCheckout(payment, "upi", email, orderID) {
+		t.Fatal("accepted a mock payment in live mode")
+	}
+}
+
 func TestMockAuthorizeUnavailableInLiveMode(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	handler, err := NewRazorpayHandlers(nil, RazorpayConfig{
