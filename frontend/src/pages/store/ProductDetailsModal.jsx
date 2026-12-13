@@ -6,6 +6,7 @@ import PincodeCheck from '../../components/PincodeCheck';
 import Toast from '../../components/Toast';
 import ProductValueCard from '../../components/ProductValueCard';
 import ProductImageButton from '../../components/ProductImageButton';
+import { catalogSampleReview } from '../../data/catalogSampleReviews';
 import { fetchProductReviews, saveProductReview } from '../../services/api';
 import { formatRupees } from '../../utils/currency';
 
@@ -134,10 +135,13 @@ function ProductDetails({
   }, [loadAttempt, product.id, product.preview, userId]);
 
   const ownReview = reviews?.find((review) => review.user_id === userId);
-  const includesSampleReviews = reviews?.some((review) => review.is_sample);
-  const count = reviews?.length ?? product.review_count ?? 0;
-  const average = reviews?.length
-    ? reviews.reduce((total, review) => total + review.rating, 0) / reviews.length
+  const countFromCatalog = product.review_count ?? product.reviewCount ?? 0;
+  const sample = countFromCatalog === 1 && product.sample_review_count === 1 ? catalogSampleReview(product.sku) : null;
+  const displayedReviews = sample && !reviews?.length ? [sample] : reviews;
+  const includesSampleReviews = displayedReviews?.some((review) => review.is_sample) ?? product.sample_review_count > 0;
+  const count = displayedReviews?.length ?? countFromCatalog;
+  const average = displayedReviews?.length
+    ? displayedReviews.reduce((total, review) => total + review.rating, 0) / displayedReviews.length
     : Number(product.avg_rating ?? 0);
 
   const submitReview = async (event) => {
@@ -286,11 +290,9 @@ function ProductDetails({
         )}
 
         <section aria-labelledby="product-reviews-title" className={reviews || !authUser ? '' : 'md:col-span-2'}>
-          <h3 id="product-reviews-title" className="text-lg font-bold text-ink">Customer reviews</h3>
+          <h3 id="product-reviews-title" className="text-lg font-bold text-ink">Product reviews</h3>
           {includesSampleReviews && <p className="mt-1 text-sm text-gray-500">The overall rating includes sample reviews.</p>}
-          {product.preview ? (
-            <p className="mt-3 text-sm text-gray-600">Reviews load with the live catalog.</p>
-          ) : loadError ? (
+          {loadError && (
             <p role="alert" className="mt-3 text-sm text-red-700">
               {loadError}{' '}
               <button
@@ -304,13 +306,10 @@ function ProductDetails({
                 Retry
               </button>
             </p>
-          ) : !reviews ? (
-            <p role="status" className="mt-3 text-sm text-gray-600">Loading reviews…</p>
-          ) : reviews.length === 0 ? (
-            <p className="mt-3 text-sm text-gray-600">No customer reviews yet.</p>
-          ) : (
+          )}
+          {displayedReviews?.length ? (
             <ul className="mt-2 divide-y divide-gray-200">
-              {reviews.map((review) => (
+              {displayedReviews.map((review) => (
                 <li key={review.id} className="py-4">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <p className="break-all text-sm font-semibold text-ink">{review.user_name}</p>
@@ -321,9 +320,11 @@ function ProductDetails({
                         <BadgeCheck aria-hidden="true" className="h-4 w-4" /> Verified buyer
                       </span>
                     )}
-                    <time dateTime={review.created_at} className="text-xs text-gray-500">
-                      {formatReviewDate(new Date(review.created_at))}
-                    </time>
+                    {review.created_at && (
+                      <time dateTime={review.created_at} className="text-xs text-gray-500">
+                        {formatReviewDate(new Date(review.created_at))}
+                      </time>
+                    )}
                   </div>
                   <p className="mt-1 text-sm" aria-label={`Rated ${review.rating} out of 5`}>
                     <span aria-hidden="true" className="text-gold">{'★'.repeat(review.rating)}</span>
@@ -333,6 +334,12 @@ function ProductDetails({
                 </li>
               ))}
             </ul>
+          ) : product.preview ? (
+            <p className="mt-3 text-sm text-gray-600">Reviews load with the live catalog.</p>
+          ) : !loadError && (
+            reviews
+              ? <p className="mt-3 text-sm text-gray-600">No customer reviews yet.</p>
+              : <p role="status" className="mt-3 text-sm text-gray-600">Loading reviews…</p>
           )}
         </section>
       </div>

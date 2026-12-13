@@ -24,6 +24,7 @@ import MyOrdersPage from './pages/store/MyOrdersPage';
 import ProductRequestsPage from './pages/store/ProductRequestsPage';
 import { fetchOrders, fetchProducts } from './services/api';
 import { catalogPreview } from './data/catalogPreview';
+import { withCatalogSampleRating } from './data/catalogSampleReviews';
 
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const StoreInfoPage = lazy(() => import('./pages/store/StoreInfoPage'));
@@ -57,7 +58,7 @@ function App() {
     try {
       const liveProducts = await fetchProducts({}, signal);
       if (signal?.aborted) return false;
-      setLiveCatalog(liveProducts);
+      setLiveCatalog(liveProducts.map(withCatalogSampleRating));
       setBackendError('');
       return true;
     } catch (error) {
