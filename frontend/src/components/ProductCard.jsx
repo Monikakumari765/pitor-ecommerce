@@ -7,6 +7,7 @@ import styles from './ProductCard.module.css';
 
 export default function ProductCard({
   product,
+  view = 'grid',
   quantity,
   wishlisted,
   wishlistDisabled,
@@ -26,9 +27,9 @@ export default function ProductCard({
   const stockLabel = product.preview ? 'Checking stock' : stock <= 0 ? 'Out of Stock' : stock <= 5 ? `Only ${stock} Left` : 'In Stock';
 
   return (
-    <article className={styles.card}>
+    <article className={view === 'list' ? `${styles.card} ${styles.listCard}` : styles.card}>
       <div className={styles.media}>
-        <ProductImageButton product={product} onEnlarge={onEnlarge} className={styles.imageButton} imageClassName="aspect-[4/3] w-full" />
+        <ProductImageButton product={product} onEnlarge={onEnlarge} className={styles.imageButton} imageClassName={styles.image} />
         <span className={`${styles.stock} ${stockTone}`}>{stockLabel}</span>
         <button
           type="button"
@@ -44,31 +45,33 @@ export default function ProductCard({
       </div>
 
       <div className={styles.body}>
-        <div className={styles.metadata}>
-          <p className={styles.brand} title={brand}>
-            <Store size={14} aria-hidden="true" />
-            <span>{brand}</span>
-          </p>
-          <button
-            type="button"
-            className={styles.rating}
-            onClick={onOpen}
-            aria-label={reviewCount > 0
-              ? `Read reviews for ${product.name}, rated ${rating} out of 5 from ${reviewCount} reviews`
-              : `Open reviews for ${product.name}`}
-          >
-            <span aria-hidden="true" className={styles.star}>★</span>
-            {reviewCount > 0 ? `${rating} (${reviewCount})` : 'No reviews'}
-          </button>
+        <div className={styles.details}>
+          <div className={styles.metadata}>
+            <p className={styles.brand} title={brand}>
+              <Store size={14} aria-hidden="true" />
+              <span>{brand}</span>
+            </p>
+            <button
+              type="button"
+              className={styles.rating}
+              onClick={onOpen}
+              aria-label={reviewCount > 0
+                ? `Read reviews for ${product.name}, rated ${rating} out of 5 from ${reviewCount} reviews`
+                : `Open reviews for ${product.name}`}
+            >
+              <span aria-hidden="true" className={styles.star}>★</span>
+              {reviewCount > 0 ? `${rating} (${reviewCount})` : 'No reviews'}
+            </button>
+          </div>
+          <h3 className={styles.title}>
+            <button type="button" onClick={onOpen}><span>{product.name}</span></button>
+          </h3>
+          {product.description && <p className={styles.description}>{product.description}</p>}
+          {product.sample_review_count > 0 && <p className={styles.sample}>Includes sample reviews</p>}
+          <ul className={styles.specs}>
+            {productSpecs(product).map((spec) => <li key={spec}>{spec}</li>)}
+          </ul>
         </div>
-        <h3 className={styles.title}>
-          <button type="button" onClick={onOpen}><span>{product.name}</span></button>
-        </h3>
-        {product.description && <p className={styles.description}>{product.description}</p>}
-        {product.sample_review_count > 0 && <p className={styles.sample}>Includes sample reviews</p>}
-        <ul className={styles.specs}>
-          {productSpecs(product).map((spec) => <li key={spec}>{spec}</li>)}
-        </ul>
 
         <div className={styles.footer}>
           <div className={styles.pricing}>

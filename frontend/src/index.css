@@ -300,11 +300,18 @@ html {
   gap: .75rem;
 }
 
+.store-catalog-list {
+  display: grid;
+  gap: .75rem;
+}
+
 @media (width >= 48rem) {
   .store-catalog-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1.25rem;
   }
+
+  .store-catalog-list { gap: 1rem; }
 }
 
 @media (width > 1024px) {

@@ -28,23 +28,24 @@ type APIHandlers struct {
 }
 
 type Product struct {
-	ID                int      `json:"id"`
-	SKU               string   `json:"sku"`
-	Name              string   `json:"name"`
-	Category          string   `json:"category"`
-	Brand             string   `json:"brand"`
-	Price             float64  `json:"price"`
-	OriginalPrice     *float64 `json:"original_price"`
-	ImageURL          string   `json:"image_url"`
-	Description       string   `json:"description"`
-	CareNotes         string   `json:"care_notes"`
-	Tags              []string `json:"tags"`
-	Specs             []string `json:"specs"`
-	AvailableStock    int      `json:"available_stock"`
-	ReservedStock     int      `json:"reserved_stock"`
-	AvgRating         float64  `json:"avg_rating"`
-	ReviewCount       int64    `json:"review_count"`
-	SampleReviewCount int64    `json:"sample_review_count"`
+	ID                int       `json:"id"`
+	SKU               string    `json:"sku"`
+	Name              string    `json:"name"`
+	Category          string    `json:"category"`
+	Brand             string    `json:"brand"`
+	CreatedAt         time.Time `json:"created_at"`
+	Price             float64   `json:"price"`
+	OriginalPrice     *float64  `json:"original_price"`
+	ImageURL          string    `json:"image_url"`
+	Description       string    `json:"description"`
+	CareNotes         string    `json:"care_notes"`
+	Tags              []string  `json:"tags"`
+	Specs             []string  `json:"specs"`
+	AvailableStock    int       `json:"available_stock"`
+	ReservedStock     int       `json:"reserved_stock"`
+	AvgRating         float64   `json:"avg_rating"`
+	ReviewCount       int64     `json:"review_count"`
+	SampleReviewCount int64     `json:"sample_review_count"`
 }
 
 func (product Product) MarshalJSON() ([]byte, error) {
@@ -63,7 +64,7 @@ func (product Product) MarshalJSON() ([]byte, error) {
 }
 
 const productColumns = `p.id, p.sku, p.name, p.category, p.price, p.original_price, p.image_url,
-	p.description, p.care_notes, p.tags, p.brand, p.specs,
+	p.description, p.care_notes, p.tags, p.brand, p.specs, p.created_at,
 	i.available_stock, i.reserved_stock, COALESCE(reviews.avg_rating, 0)::float8 AS avg_rating,
 	COALESCE(reviews.review_count, 0) AS review_count, COALESCE(reviews.sample_review_count, 0)`
 
@@ -286,9 +287,9 @@ func (handlers *APIHandlers) CreateProduct(c *gin.Context) {
 	err = tx.QueryRow(ctx,
 		`INSERT INTO products (sku, name, category, price, image_url)
 		 VALUES ($1, $2, $3, $4, $5)
-		 RETURNING id, brand, specs`,
+		 RETURNING id, brand, specs, created_at`,
 		product.SKU, product.Name, product.Category, product.Price, product.ImageURL,
-	).Scan(&product.ID, &product.Brand, &product.Specs)
+	).Scan(&product.ID, &product.Brand, &product.Specs, &product.CreatedAt)
 	if err != nil {
 		var pgError *pgconn.PgError
 		if errors.As(err, &pgError) && pgError.Code == "23505" {
@@ -381,6 +382,8 @@ func (handlers *APIHandlers) GetProducts(c *gin.Context) {
 		orderBy = "i.available_stock ASC, p.id ASC"
 	case "top_rated":
 		orderBy = "avg_rating DESC, review_count DESC, p.id ASC"
+	case "newest":
+		orderBy = "p.created_at DESC, p.id DESC"
 	}
 
 	rows, err := handlers.pool.Query(
@@ -418,7 +421,7 @@ func scanProduct(row pgx.CollectableRow) (Product, error) {
 	err := row.Scan(
 		&product.ID, &product.SKU, &product.Name, &product.Category,
 		&product.Price, &product.OriginalPrice, &product.ImageURL, &product.Description, &product.CareNotes, &product.Tags,
-		&product.Brand, &product.Specs,
+		&product.Brand, &product.Specs, &product.CreatedAt,
 		&product.AvailableStock, &product.ReservedStock,
 		&product.AvgRating, &product.ReviewCount, &product.SampleReviewCount,
 	)

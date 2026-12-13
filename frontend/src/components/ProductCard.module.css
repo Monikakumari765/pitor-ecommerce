@@ -49,6 +49,8 @@
   border-radius: 5px 5px 0 0;
 }
 
+.image { width: 100%; aspect-ratio: 4 / 3; }
+
 .stock {
   position: absolute;
   bottom: .5rem;
@@ -95,6 +97,8 @@
   padding: clamp(10px, 5cqi, 16px);
   overflow-wrap: anywhere;
 }
+
+.details { min-width: 0; }
 
 .metadata {
   display: flex;
@@ -227,6 +231,62 @@
 .add svg { flex: none; }
 .add:hover:enabled { background: #2e352d; }
 .add:disabled { background: var(--product-spec); color: var(--product-muted); cursor: default; }
+
+.listCard .title span,
+.listCard .description {
+  display: block;
+  overflow: visible;
+}
+
+.listCard .title button { min-height: 0; }
+.listCard .specs { margin-bottom: 14px; }
+
+@media (width >= 480px) {
+  .listCard {
+    display: grid;
+    grid-template-columns: minmax(130px, 30%) minmax(0, 1fr);
+  }
+
+  .listCard .media {
+    align-self: start;
+    border-bottom: 0;
+    border-right: 1px solid var(--product-divider);
+  }
+
+  .listCard .imageButton { border-radius: 5px 0 0 0; }
+  .listCard .body { gap: 0; }
+}
+
+@media (width >= 768px) {
+  .listCard { grid-template-columns: minmax(160px, 25%) minmax(0, 1fr); }
+  .listCard .media { align-self: stretch; }
+  .listCard .imageButton { height: 100%; border-radius: 5px 0 0 5px; }
+  .listCard .image { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; }
+
+  .listCard .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(132px, 24%);
+    gap: clamp(14px, 2.25cqi, 28px);
+    padding: 18px clamp(16px, 2cqi, 26px);
+  }
+
+  .listCard .specs { margin-bottom: 0; }
+
+  .listCard .footer {
+    align-self: stretch;
+    justify-content: center;
+    align-items: stretch;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 12px;
+    margin: 0;
+    padding: 0 0 0 clamp(12px, 1.6cqi, 22px);
+    border-top: 0;
+    border-left: 1px solid var(--product-divider);
+  }
+
+  .listCard .pricing { flex: none; }
+}
 
 @container (width < 216px) {
   .pricing { flex-basis: 100%; }

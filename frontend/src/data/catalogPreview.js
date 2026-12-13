@@ -383,7 +383,7 @@ const legacyEditorial = {
   },
 };
 
-export const catalogPreview = [...boutiqueProducts, ...existingProducts].map((product) => {
+export const catalogPreview = [...boutiqueProducts, ...existingProducts].map((product, index) => {
   const listing = {
     original_price: null,
     description: '',
@@ -403,6 +403,7 @@ export const catalogPreview = [...boutiqueProducts, ...existingProducts].map((pr
     rating: listing.avg_rating,
     reviewCount: listing.review_count,
     sample_review_count: listing.review_count,
+    seed_order: index < boutiqueProducts.length ? existingProducts.length + index + 1 : index - boutiqueProducts.length + 1,
     id: product.sku,
     preview: true,
   };
