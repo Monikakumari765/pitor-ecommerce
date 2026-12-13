@@ -471,15 +471,14 @@ html {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: .25rem;
+  pointer-events: none;
 }
 
-.store-hero-showcase-control,
+.store-hero-showcase-control::before,
 .store-hero-showcase-counter {
   border: 1px solid #fff7e290;
   border-radius: 999px;
   background: #17372deb;
-  color: #fff7e2;
 }
 
 .store-hero-showcase-control {
@@ -488,14 +487,32 @@ html {
   width: 2.75rem;
   height: 2.75rem;
   place-items: center;
+  color: #fff7e2;
+  pointer-events: auto;
 }
 
-.store-hero-showcase-control:hover { background: #235345; }
+.store-hero-showcase-control::before,
+.store-hero-showcase-control svg { grid-area: 1 / 1; }
+
+.store-hero-showcase-control::before {
+  width: 1.75rem;
+  height: 1.75rem;
+  content: "";
+}
+
+.store-hero-showcase-control svg {
+  width: .875rem;
+  height: .875rem;
+}
+
+.store-hero-showcase-control:hover::before { background: #235345; }
 
 .store-hero-showcase-counter {
-  min-width: 3.7rem;
-  padding: .3rem .5rem;
-  font-size: .75rem;
+  min-width: 3.25rem;
+  padding: .2rem .35rem;
+  color: #fff7e2;
+  font-size: .6875rem;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
