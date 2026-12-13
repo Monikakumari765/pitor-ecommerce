@@ -1,4 +1,5 @@
 import { History, Store, X } from 'lucide-react';
+import { formatCatalogRating } from '../data/catalogSampleReviews';
 import ProductImage from './ProductImage';
 import { formatCompactRupees } from '../utils/currency';
 import styles from './RecentlyViewed.module.css';
@@ -64,9 +65,9 @@ export default function RecentlyViewed({ products, getCategory, onClear, onRemov
                     {rating > 0 && (
                       <span
                         className={styles.rating}
-                        title={`Rated ${rating.toFixed(1)} out of 5${sampleReviews ? ' · Includes sample reviews' : ''}`}
+                        title={`Rated ${formatCatalogRating(rating)} out of 5${sampleReviews ? ' · Includes sample reviews' : ''}`}
                       >
-                        <span className={styles.star} aria-hidden="true">★</span> {rating.toFixed(1)}
+                        <span className={styles.star} aria-hidden="true">★</span> {formatCatalogRating(rating)}
                       </span>
                     )}
                   </div>

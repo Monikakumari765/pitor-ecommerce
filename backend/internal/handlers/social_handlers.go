@@ -27,14 +27,14 @@ type SocialHandlers struct {
 }
 
 type ProductReview struct {
-	ID        int       `json:"id"`
-	ProductID int       `json:"product_id"`
-	UserID    int       `json:"user_id"`
-	UserName  string    `json:"user_name"`
-	Rating    int       `json:"rating"`
-	Comment   string    `json:"comment"`
-	CreatedAt time.Time `json:"created_at"`
-	IsSample  bool      `json:"is_sample"`
+	ID        int        `json:"id"`
+	ProductID int        `json:"product_id"`
+	UserID    int        `json:"user_id,omitempty"`
+	UserName  string     `json:"user_name"`
+	Rating    int        `json:"rating"`
+	Comment   string     `json:"comment"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	IsSample  bool       `json:"is_sample"`
 }
 
 const reviewColumns = "id, product_id, user_id, user_name, rating, comment, created_at, is_sample"
@@ -72,7 +72,31 @@ func (handlers *SocialHandlers) GetReviews(c *gin.Context) {
 		writeSocialError(c, err, "could not load reviews")
 		return
 	}
-	c.JSON(http.StatusOK, reviews)
+	customerReviews := make([]ProductReview, 0, len(reviews))
+	for _, review := range reviews {
+		if !review.IsSample {
+			customerReviews = append(customerReviews, review)
+		}
+	}
+	if len(customerReviews) > 0 {
+		c.JSON(http.StatusOK, customerReviews)
+		return
+	}
+
+	var sku string
+	var profile reviewSampleProfile
+	err = handlers.pool.QueryRow(c.Request.Context(), `SELECT p.sku, COALESCE(profile.rating_tenths, 0), COALESCE(profile.review_count, 0)
+		FROM products AS p LEFT JOIN catalog_review_profiles AS profile ON profile.sku = p.sku
+		WHERE p.id = $1`, productID).Scan(&sku, &profile.ratingTenths, &profile.count)
+	if errors.Is(err, pgx.ErrNoRows) {
+		c.JSON(http.StatusOK, customerReviews)
+		return
+	}
+	if err != nil {
+		writeSocialError(c, err, "could not load reviews")
+		return
+	}
+	c.JSON(http.StatusOK, profile.forSKU(sku).reviews(productID, reviews))
 }
 
 func (handlers *SocialHandlers) SaveReview(c *gin.Context) {

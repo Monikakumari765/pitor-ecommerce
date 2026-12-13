@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/mail"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -28,24 +29,25 @@ type APIHandlers struct {
 }
 
 type Product struct {
-	ID                int       `json:"id"`
-	SKU               string    `json:"sku"`
-	Name              string    `json:"name"`
-	Category          string    `json:"category"`
-	Brand             string    `json:"brand"`
-	CreatedAt         time.Time `json:"created_at"`
-	Price             float64   `json:"price"`
-	OriginalPrice     *float64  `json:"original_price"`
-	ImageURL          string    `json:"image_url"`
-	Description       string    `json:"description"`
-	CareNotes         string    `json:"care_notes"`
-	Tags              []string  `json:"tags"`
-	Specs             []string  `json:"specs"`
-	AvailableStock    int       `json:"available_stock"`
-	ReservedStock     int       `json:"reserved_stock"`
-	AvgRating         float64   `json:"avg_rating"`
-	ReviewCount       int64     `json:"review_count"`
-	SampleReviewCount int64     `json:"sample_review_count"`
+	ID                  int       `json:"id"`
+	SKU                 string    `json:"sku"`
+	Name                string    `json:"name"`
+	Category            string    `json:"category"`
+	Brand               string    `json:"brand"`
+	CreatedAt           time.Time `json:"created_at"`
+	Price               float64   `json:"price"`
+	OriginalPrice       *float64  `json:"original_price"`
+	ImageURL            string    `json:"image_url"`
+	Description         string    `json:"description"`
+	CareNotes           string    `json:"care_notes"`
+	Tags                []string  `json:"tags"`
+	Specs               []string  `json:"specs"`
+	AvailableStock      int       `json:"available_stock"`
+	ReservedStock       int       `json:"reserved_stock"`
+	AvgRating           float64   `json:"avg_rating"`
+	ReviewCount         int64     `json:"review_count"`
+	SampleReviewCount   int64     `json:"sample_review_count"`
+	SampleFiveStarCount *int      `json:"sample_five_star_count,omitempty"`
 }
 
 func (product Product) MarshalJSON() ([]byte, error) {
@@ -66,14 +68,16 @@ func (product Product) MarshalJSON() ([]byte, error) {
 const productColumns = `p.id, p.sku, p.name, p.category, p.price, p.original_price, p.image_url,
 	p.description, p.care_notes, p.tags, p.brand, p.specs, p.created_at,
 	i.available_stock, i.reserved_stock, COALESCE(reviews.avg_rating, 0)::float8 AS avg_rating,
-	COALESCE(reviews.review_count, 0) AS review_count, COALESCE(reviews.sample_review_count, 0)`
+	COALESCE(reviews.review_count, 0) AS review_count,
+	COALESCE(profile.rating_tenths, 0), COALESCE(profile.review_count, 0)`
 
 const productReviewTotals = `LEFT JOIN (
-	SELECT product_id, AVG(rating) AS avg_rating, COUNT(id) AS review_count,
-		COUNT(*) FILTER (WHERE is_sample) AS sample_review_count
+	SELECT product_id, AVG(rating) AS avg_rating, COUNT(id) AS review_count
 	FROM product_reviews
+	WHERE NOT is_sample
 	GROUP BY product_id
-) AS reviews ON reviews.product_id = p.id`
+) AS reviews ON reviews.product_id = p.id
+LEFT JOIN catalog_review_profiles AS profile ON profile.sku = p.sku`
 
 type RestockRequest struct {
 	Quantity int `json:"quantity"`
@@ -324,6 +328,7 @@ func (handlers *APIHandlers) CreateProduct(c *gin.Context) {
 	}
 
 	product.fillSpecs()
+	product.applySampleRating(reviewSampleProfile{})
 	c.JSON(201, product)
 }
 
@@ -373,15 +378,14 @@ func (handlers *APIHandlers) GetProducts(c *gin.Context) {
 	category := strings.TrimSpace(c.Query("category"))
 	inStock := strings.EqualFold(strings.TrimSpace(c.Query("in_stock")), "true")
 	orderBy := "p.id ASC"
-	switch c.Query("sort") {
+	sortOption := c.Query("sort")
+	switch sortOption {
 	case "price_asc":
 		orderBy = "p.price ASC, p.id ASC"
 	case "price_desc":
 		orderBy = "p.price DESC, p.id ASC"
 	case "stock_asc":
 		orderBy = "i.available_stock ASC, p.id ASC"
-	case "top_rated":
-		orderBy = "avg_rating DESC, review_count DESC, p.id ASC"
 	case "newest":
 		orderBy = "p.created_at DESC, p.id DESC"
 	}
@@ -413,22 +417,34 @@ func (handlers *APIHandlers) GetProducts(c *gin.Context) {
 		return
 	}
 
+	if sortOption == "top_rated" {
+		sort.SliceStable(products, func(i, j int) bool {
+			left, right := products[i], products[j]
+			leftStars, rightStars := math.Round(left.AvgRating*10), math.Round(right.AvgRating*10)
+			if leftStars != rightStars {
+				return leftStars > rightStars
+			}
+			return left.ReviewCount > right.ReviewCount
+		})
+	}
 	c.JSON(200, products)
 }
 
 func scanProduct(row pgx.CollectableRow) (Product, error) {
 	var product Product
+	var profile reviewSampleProfile
 	err := row.Scan(
 		&product.ID, &product.SKU, &product.Name, &product.Category,
 		&product.Price, &product.OriginalPrice, &product.ImageURL, &product.Description, &product.CareNotes, &product.Tags,
 		&product.Brand, &product.Specs, &product.CreatedAt,
 		&product.AvailableStock, &product.ReservedStock,
-		&product.AvgRating, &product.ReviewCount, &product.SampleReviewCount,
+		&product.AvgRating, &product.ReviewCount, &profile.ratingTenths, &profile.count,
 	)
 	if err != nil {
 		return Product{}, err
 	}
 	product.fillSpecs()
+	product.applySampleRating(profile)
 	return product, nil
 }
 

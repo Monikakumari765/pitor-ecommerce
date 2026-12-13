@@ -1,4 +1,5 @@
 import { Heart, ShoppingBag, Store } from 'lucide-react';
+import { formatCatalogRating } from '../data/catalogSampleReviews';
 import { formatCompactRupees } from '../utils/currency';
 import { productSpecs } from '../utils/productSpecs';
 import ProductImageButton from './ProductImageButton';
@@ -20,7 +21,7 @@ export default function ProductCard({
 }) {
   const stock = product.available_stock ?? product.stock ?? 0;
   const reviewCount = product.review_count ?? product.reviewCount ?? 0;
-  const rating = Number(product.avg_rating ?? product.rating ?? 0).toFixed(1);
+  const rating = formatCatalogRating(product.avg_rating ?? product.rating);
   const brand = product.brand?.trim() || product.studio?.trim() || 'Pitor Studio';
   const originalPrice = product.original_price ?? product.originalPrice;
   const stockTone = product.preview || stock <= 0 ? styles.unavailable : stock <= 5 ? styles.lowStock : styles.inStock;

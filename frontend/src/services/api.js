@@ -150,7 +150,7 @@ export async function authorizeMockRazorpayPayment(razorpayOrderId, status) {
 }
 
 export async function verifyRazorpayPayment(payment) {
-  const { data } = await api.post('/payments/razorpay/verify', payment);
+  const { data } = await api.post('/payments/razorpay/verify', payment, { timeout: 12_000 });
   return data;
 }
 

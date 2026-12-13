@@ -487,7 +487,10 @@ func (handlers *RazorpayHandlers) writeError(c *gin.Context, err error) {
 	case errors.Is(err, errMockModeOnly):
 		c.JSON(http.StatusNotFound, gin.H{"error": "mock payment authorization is disabled"})
 	case errors.Is(err, errRazorpayNotCaptured):
-		c.JSON(http.StatusConflict, gin.H{"error": "Razorpay is still confirming your payment. Retry verification."})
+		c.JSON(http.StatusConflict, gin.H{
+			"code":  "PAYMENT_CAPTURE_PENDING",
+			"error": "Razorpay is still confirming your payment. Retry verification.",
+		})
 	case errors.Is(err, errRazorpayProvider):
 		c.Error(err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": "could not confirm payment with Razorpay"})

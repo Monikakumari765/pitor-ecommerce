@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ArrowDownRight, Heart, Grid2X2, Shirt, Lamp, Sparkles, Briefcase } from 'lucide-react';
 import CatalogToolbar from '../../components/CatalogToolbar';
 import MatchQuizModal from '../../components/MatchQuizModal';
@@ -10,6 +10,7 @@ import RecentlyViewed from '../../components/RecentlyViewed';
 import StoreSearch from '../../components/StoreSearch';
 import { useWishlist } from '../../hooks/useWishlist';
 import { storefrontCategories } from '../../data/storefrontCategories';
+import { compareHighestRated } from '../../data/catalogSampleReviews';
 import { catalogFilterCount, emptyCatalogFilters, filterCatalogProducts, readCatalogFilters, writeCatalogFilters } from '../../utils/catalogFilters';
 import { productMatchesSearch } from '../../utils/productSearch';
 import ProductDetailsModal from './ProductDetailsModal';
@@ -30,9 +31,7 @@ const catalogViewKey = 'pitor_catalog_view';
 const catalogSorts = {
   price_asc: (left, right) => left.price - right.price,
   price_desc: (left, right) => right.price - left.price,
-  top_rated: (left, right) =>
-    (right.avg_rating ?? right.rating ?? 0) - (left.avg_rating ?? left.rating ?? 0) ||
-    (right.review_count ?? right.reviewCount ?? 0) - (left.review_count ?? left.reviewCount ?? 0),
+  top_rated: compareHighestRated,
   newest: (left, right) =>
     (Date.parse(right.created_at) || 0) - (Date.parse(left.created_at) || 0) ||
     (Number(right.seed_order ?? right.id) || 0) - (Number(left.seed_order ?? left.id) || 0),
@@ -91,6 +90,7 @@ export default function HomePage({
 }) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const searchInputRef = useRef(null);
   const showWishlist = params.get('wishlist') === '1';
   function setShowWishlist(show) {
@@ -104,7 +104,9 @@ export default function HomePage({
   useEffect(() => {
     if (location.hash === '#catalog') {
       document.getElementById('catalog')?.scrollIntoView();
-      if (location.state?.resetCatalogSearch) document.getElementById('catalog-title')?.focus({ preventScroll: true });
+      if (navigationType !== 'POP' && location.state?.resetCatalogSearch) {
+        document.getElementById('catalog-title')?.focus({ preventScroll: true });
+      }
     }
     if (location.hash !== '#store-search') return undefined;
     const frame = window.requestAnimationFrame(() => {
@@ -112,7 +114,7 @@ export default function HomePage({
       searchInputRef.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [location]);
+  }, [location, navigationType]);
 
   useEffect(() => {
     function focusSearch(event) {

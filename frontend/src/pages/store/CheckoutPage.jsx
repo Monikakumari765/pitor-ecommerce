@@ -20,6 +20,7 @@ import { addressLine } from '../../utils/deliveryLocation';
 import { cartTotals } from '../../utils/bundle';
 import { formatCompactRupees, formatRupees } from '../../utils/currency';
 import { checkDelivery, getShippingFee, indianPincode } from '../../utils/deliveryService';
+import { retryPaymentVerification } from '../../utils/paymentVerification';
 
 const inputClassName =
   'w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-ink outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
@@ -186,7 +187,7 @@ export default function CheckoutPage({
   const [razorpayOrder, setRazorpayOrder] = useState(null);
   const [isMockCheckoutOpen, setIsMockCheckoutOpen] = useState(false);
   const [isLiveCheckoutOpen, setIsLiveCheckoutOpen] = useState(false);
-  const [livePaymentResponse, setLivePaymentResponse] = useState(null);
+  const [paymentResponse, setPaymentResponse] = useState(null);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [isPreparingPayment, setIsPreparingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
@@ -293,12 +294,12 @@ export default function CheckoutPage({
   });
 
   const recordSuccessfulPayment = async (order, gatewayResponse) => {
-    const result = await verifyRazorpayPayment({
+    const result = await retryPaymentVerification(() => verifyRazorpayPayment({
       order_id: order.id,
       razorpay_order_id: gatewayResponse.razorpay_order_id,
       razorpay_payment_id: gatewayResponse.razorpay_payment_id,
       razorpay_signature: gatewayResponse.razorpay_signature,
-    });
+    }));
     if (result.order_status !== 'PAID') {
       throw new Error('Razorpay payment could not be verified.');
     }
@@ -314,7 +315,7 @@ export default function CheckoutPage({
     setPaymentOrder(order);
     setRazorpayOrder(null);
     setIsMockCheckoutOpen(false);
-    setLivePaymentResponse(null);
+    setPaymentResponse(null);
     setPaymentError('');
     clearCart();
     try {
@@ -326,7 +327,7 @@ export default function CheckoutPage({
     }
   };
 
-  const verifyLivePayment = async (order, response) => {
+  const verifyPayment = async (order, response) => {
     setIsProcessingPayment(true);
     setPaymentError('');
     try {
@@ -367,8 +368,8 @@ export default function CheckoutPage({
       handler: (response) => {
         liveCheckoutRef.current = null;
         setIsLiveCheckoutOpen(false);
-        setLivePaymentResponse(response);
-        void verifyLivePayment(order, response);
+        setPaymentResponse(response);
+        void verifyPayment(order, response);
       },
     });
     liveCheckoutRef.current = checkout;
@@ -481,6 +482,8 @@ export default function CheckoutPage({
         status,
       );
       if (status === 'success') {
+        setPaymentResponse(authorization);
+        setIsMockCheckoutOpen(false);
         await recordSuccessfulPayment(paymentOrder, authorization);
       } else {
         if (authorization.order_status !== 'CANCELLED') {
@@ -620,26 +623,39 @@ export default function CheckoutPage({
                   )}
                 </div>
               )}
-              {razorpayOrder?.mode === 'live' && !isLiveCheckoutOpen && (
+              {paymentResponse && (
+                <div>
+                  <p className="mb-3 text-sm text-gray-600">
+                    {isProcessingPayment
+                      ? 'Confirming your payment…'
+                      : 'Check the status of the payment already submitted for this order.'}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={isProcessingPayment}
+                    onClick={() => void verifyPayment(paymentOrder, paymentResponse)}
+                    className="rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover disabled:opacity-60"
+                  >
+                    {isProcessingPayment ? 'Verifying payment…' : 'Retry verification'}
+                  </button>
+                </div>
+              )}
+              {razorpayOrder?.mode === 'live' && !isLiveCheckoutOpen && !paymentResponse && (
                 <button
                   type="button"
                   disabled={isPreparingPayment || isProcessingPayment}
                   onClick={() => {
-                    if (livePaymentResponse) {
-                      void verifyLivePayment(paymentOrder, livePaymentResponse);
-                    } else {
-                      setIsPreparingPayment(true);
-                      void launchLiveRazorpay(paymentOrder, razorpayOrder)
-                        .catch((error) => setPaymentError(error.message || 'Could not open Razorpay Checkout.'))
-                        .finally(() => setIsPreparingPayment(false));
-                    }
+                    setIsPreparingPayment(true);
+                    void launchLiveRazorpay(paymentOrder, razorpayOrder)
+                      .catch((error) => setPaymentError(error.message || 'Could not open Razorpay Checkout.'))
+                      .finally(() => setIsPreparingPayment(false));
                   }}
                   className="rounded-lg bg-forest px-5 py-3 font-semibold text-white hover:bg-forest-hover disabled:opacity-60"
                 >
-                  {isProcessingPayment ? 'Verifying payment…' : livePaymentResponse ? 'Retry verification' : 'Open Razorpay Checkout'}
+                  Open Razorpay Checkout
                 </button>
               )}
-              {isMockPayment && !isMockCheckoutOpen && (
+              {isMockPayment && !isMockCheckoutOpen && !paymentResponse && (
                 <button
                   type="button"
                   onClick={() => setIsMockCheckoutOpen(true)}

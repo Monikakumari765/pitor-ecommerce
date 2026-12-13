@@ -6,7 +6,7 @@ import PincodeCheck from '../../components/PincodeCheck';
 import Toast from '../../components/Toast';
 import ProductValueCard from '../../components/ProductValueCard';
 import ProductImageButton from '../../components/ProductImageButton';
-import { catalogSampleReview } from '../../data/catalogSampleReviews';
+import { catalogSampleReviews, formatCatalogRating } from '../../data/catalogSampleReviews';
 import { fetchProductReviews, saveProductReview } from '../../services/api';
 import { formatRupees } from '../../utils/currency';
 
@@ -109,6 +109,7 @@ function ProductDetails({
   const bundleTotal = selectedBundle.reduce((total, item) => total + Math.round(item.price * 100), 0) / 100;
 
   const [reviews, setReviews] = useState(null);
+  const [showAllSampleReviews, setShowAllSampleReviews] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [rating, setRating] = useState(0);
@@ -123,7 +124,7 @@ function ProductDetails({
     fetchProductReviews(product.id, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
-        const ownReview = result.find((review) => review.user_id === userId);
+        const ownReview = result.find((review) => !review.is_sample && review.user_id === userId);
         setReviews(result);
         setRating(ownReview?.rating ?? 0);
         setComment(ownReview?.comment ?? '');
@@ -134,12 +135,19 @@ function ProductDetails({
     return () => controller.abort();
   }, [loadAttempt, product.id, product.preview, userId]);
 
-  const ownReview = reviews?.find((review) => review.user_id === userId);
+  const customerReviews = reviews?.filter((review) => !review.is_sample);
+  const ownReview = customerReviews?.find((review) => review.user_id === userId);
   const countFromCatalog = product.review_count ?? product.reviewCount ?? 0;
-  const sample = countFromCatalog === 1 && product.sample_review_count === 1 ? catalogSampleReview(product.sku) : null;
-  const displayedReviews = sample && !reviews?.length ? [sample] : reviews;
+  const hasSampleProfile = product.sample_review_count > 0 && product.sample_review_count === countFromCatalog;
+  let displayedReviews = reviews;
+  if (customerReviews?.length) {
+    displayedReviews = customerReviews;
+  } else if (hasSampleProfile && reviews?.length !== countFromCatalog) {
+    displayedReviews = catalogSampleReviews(product, reviews ?? []);
+  }
   const includesSampleReviews = displayedReviews?.some((review) => review.is_sample) ?? product.sample_review_count > 0;
   const count = displayedReviews?.length ?? countFromCatalog;
+  const visibleReviews = includesSampleReviews && !showAllSampleReviews ? displayedReviews?.slice(0, 6) : displayedReviews;
   const average = displayedReviews?.length
     ? displayedReviews.reduce((total, review) => total + review.rating, 0) / displayedReviews.length
     : Number(product.avg_rating ?? 0);
@@ -185,7 +193,7 @@ function ProductDetails({
               {count > 0 ? (
                 <>
                   <span aria-hidden="true" className="text-gold">★</span>{' '}
-                  {average.toFixed(1)} out of 5 · {count} {count === 1 ? 'review' : 'reviews'}
+                  {formatCatalogRating(average)} out of 5 · {count} {count === 1 ? 'review' : 'reviews'}
                 </>
               ) : 'No reviews yet'}
             </p>
@@ -307,9 +315,9 @@ function ProductDetails({
               </button>
             </p>
           )}
-          {displayedReviews?.length ? (
+          {visibleReviews?.length ? (
             <ul className="mt-2 divide-y divide-gray-200">
-              {displayedReviews.map((review) => (
+              {visibleReviews.map((review) => (
                 <li key={review.id} className="py-4">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <p className="break-all text-sm font-semibold text-ink">{review.user_name}</p>
@@ -340,6 +348,15 @@ function ProductDetails({
             reviews
               ? <p className="mt-3 text-sm text-gray-600">No customer reviews yet.</p>
               : <p role="status" className="mt-3 text-sm text-gray-600">Loading reviews…</p>
+          )}
+          {includesSampleReviews && displayedReviews?.length > 6 && (
+            <button
+              type="button"
+              className="mt-3 text-sm font-medium text-forest underline underline-offset-4"
+              onClick={() => setShowAllSampleReviews((visible) => !visible)}
+            >
+              {showAllSampleReviews ? 'Show fewer sample reviews' : `Show all ${count} sample reviews`}
+            </button>
           )}
         </section>
       </div>

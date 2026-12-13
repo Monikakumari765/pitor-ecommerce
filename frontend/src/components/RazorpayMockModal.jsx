@@ -95,7 +95,7 @@ export default function RazorpayMockModal({
           <p className="mt-1 text-3xl font-bold text-slate-900">{amount}</p>
           <p className="mt-2 text-xs text-slate-500">Order #{order.id}</p>
           <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-blue-900">
-            Use the test details below to simulate a payment.
+            Use the test details below to simulate a payment. No money will be charged.
           </div>
         </aside>
 
