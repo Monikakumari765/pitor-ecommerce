@@ -11,6 +11,7 @@ import { useDeliveryZone } from './hooks/useDeliveryZone';
 import { useToast } from './hooks/useToast';
 import { useProductRequests } from './hooks/useProductRequests';
 import Navbar from './components/Navbar';
+import GoogleLinkDialog from './components/GoogleLinkDialog';
 import DeliveryLocationModal from './components/DeliveryLocationModal';
 import QuickCartDrawer from './components/QuickCartDrawer';
 import ProductRequestModal from './components/ProductRequestModal';
@@ -51,7 +52,7 @@ function ScrollToTop() {
 function App() {
   const {
     user, authLoading, isAuthenticated,
-    logout, signInWithGoogle, googleSyncError, retryGoogleSync, googleRedirect, clearGoogleRedirect,
+    logout, signInWithGoogle, googleSyncError, retryGoogleSync, googleRedirect, clearGoogleRedirect, confirmGoogleLink,
   } = useAuth();
   const authReady = !authLoading;
   const authUser = isAuthenticated ? user : null;
@@ -192,10 +193,21 @@ function App() {
         onLogout={handleLogout}
         onConnectGoogle={firebaseAuth ? connectGoogle : undefined}
       />
-      {authUser?.provider === 'google' && googleSyncError && (
+      {authUser?.provider === 'google' && googleSyncError?.linkRequired && (
+        <GoogleLinkDialog
+          key={authUser.uid}
+          email={authUser.email}
+          onConfirm={async (password) => {
+            await confirmGoogleLink(password);
+            notify('Google is connected to your Pitor account.');
+          }}
+          onCancel={logout}
+        />
+      )}
+      {authUser?.provider === 'google' && googleSyncError && !googleSyncError.linkRequired && (
         <div role="status" className="mx-auto mt-4 flex max-w-7xl flex-wrap items-center gap-3 px-4 text-sm text-stone-700">
           <p>{googleSyncError.message}</p>
-          {!googleSyncError.linkRequired && <button type="button" onClick={retryGoogleSync} className="font-semibold text-forest underline">Retry sync</button>}
+          <button type="button" onClick={retryGoogleSync} className="font-semibold text-forest underline">Retry sync</button>
         </div>
       )}
       {isChoosingLocation && (

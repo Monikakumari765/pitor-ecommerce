@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getRedirectResult, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'firebase/auth';
-import { fetchGoogleAccount } from '../services/api';
+import { fetchGoogleAccount, loginUser } from '../services/api';
 import { firebaseAuth, firebasePersistenceReady, googleProvider } from './firebase';
 import { clearAuthSession, passwordSession, readAuthSession, saveAuthSession, saveFirebaseSessionToken } from './sessionStorage';
 
@@ -86,20 +86,28 @@ export function useAuthSession() {
     return profile;
   }, []);
 
+  const linkGoogleSession = useCallback(async (firebaseUser, pitorToken, signal) => {
+    const idToken = await firebaseUser.getIdToken();
+    if (signal?.aborted || firebaseAuth.currentUser?.uid !== firebaseUser.uid) return null;
+    const session = await fetchGoogleAccount(idToken, { signal, pitorToken });
+    if (signal?.aborted || firebaseAuth.currentUser?.uid !== firebaseUser.uid) return null;
+    return acceptGoogleUser(firebaseUser, session, idToken);
+  }, [acceptGoogleUser]);
+
   const finishGoogleSignIn = useCallback(async (firebaseUser, linkGoogle, signal) => {
-    if (!linkGoogle) return acceptGoogleUser(firebaseUser);
-    const passwordSession = readAuthSession();
+    const saved = readAuthSession();
+    const matchingSession = saved?.provider === 'password' &&
+      saved.email?.trim().toLowerCase() === firebaseUser.email?.trim().toLowerCase();
+    if (!linkGoogle && !matchingSession) return acceptGoogleUser(firebaseUser);
+
     try {
-      if (passwordSession?.provider !== 'password') throw new Error('Open your Pitor account before connecting Google.');
-      const idToken = await firebaseUser.getIdToken();
-      const session = await fetchGoogleAccount(idToken, { signal, pitorToken: passwordSession.token });
-      if (signal?.aborted || firebaseAuth.currentUser?.uid !== firebaseUser.uid) return null;
-      return acceptGoogleUser(firebaseUser, session, idToken);
+      if (!matchingSession) throw new Error('Choose the Google account with the same email as your Pitor account.');
+      return await linkGoogleSession(firebaseUser, saved.token, signal);
     } catch (error) {
       if (!signal?.aborted && firebaseAuth.currentUser?.uid === firebaseUser.uid) await signOut(firebaseAuth);
       throw error;
     }
-  }, [acceptGoogleUser]);
+  }, [acceptGoogleUser, linkGoogleSession]);
 
   useEffect(() => {
     if (!firebaseAuth) return;
@@ -240,6 +248,17 @@ export function useAuthSession() {
     return account;
   }
 
+  async function confirmGoogleLink(password) {
+    const firebaseUser = firebaseAuth?.currentUser;
+    if (!googleSyncError?.linkRequired || !firebaseUser?.email || firebaseUser.uid !== googleUID) {
+      throw new Error('Your Google session changed. Continue with Google again.');
+    }
+    const { token } = await loginUser({ email: firebaseUser.email, password });
+    const profile = await linkGoogleSession(firebaseUser, token);
+    if (!profile) throw new Error('Your Google session changed. Continue with Google again.');
+    return profile;
+  }
+
   async function logout() {
     interactive.current = true;
     try {
@@ -262,7 +281,7 @@ export function useAuthSession() {
   return {
     user, authLoading, isAuthenticated,
     googleRedirect, checkingGoogleRedirect, clearGoogleRedirect, signInWithGoogle, signInWithPitor, logout,
-    googleSyncError,
+    googleSyncError, confirmGoogleLink,
     retryGoogleSync: () => { setGoogleSyncError(null); setSyncAttempt((attempt) => attempt + 1); },
   };
 }

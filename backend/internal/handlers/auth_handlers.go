@@ -51,7 +51,7 @@ func (handlers *AuthHandlers) RegisterRoutes(router gin.IRouter) {
 	api := router.Group("/api/auth")
 	api.POST("/register", handlers.Register)
 	api.POST("/login", handlers.Login)
-	api.POST("/firebase", handlers.FirebaseLogin)
+	api.POST("/firebase", middleware.OptionalPitorSession(), handlers.FirebaseLogin)
 	api.POST("/firebase/link", middleware.AuthRequired(), handlers.LinkFirebaseAccount)
 }
 

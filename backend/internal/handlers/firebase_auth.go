@@ -22,7 +22,7 @@ var (
 const firebaseAccountColumns = "id, name, email, role, COALESCE(photo_url, '')"
 
 func (h *AuthHandlers) FirebaseLogin(c *gin.Context) {
-	h.finishFirebaseLogin(c, 0)
+	h.finishFirebaseLogin(c, c.GetInt("userID"))
 }
 
 func (h *AuthHandlers) LinkFirebaseAccount(c *gin.Context) {
@@ -99,7 +99,7 @@ func (h *AuthHandlers) firebaseAccount(c *gin.Context, token string, linkAccount
 		switch {
 		case errors.Is(err, errGoogleLinkRequired):
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
-				"code": "GOOGLE_LINK_REQUIRED", "error": "Open your existing Pitor account and choose Connect Google.",
+				"code": "GOOGLE_LINK_REQUIRED", "error": "Confirm your Pitor account to complete Google sign-in.",
 			})
 		case errors.Is(err, errGoogleLinkMismatch):
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Choose the Google account with the same email as your Pitor account."})

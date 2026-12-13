@@ -12,6 +12,7 @@ function storedOrders() {
 export function matchesCheckoutAccount(order, user) {
   if (!order || !user) return false;
   if (order.firebaseUid) return user.provider !== 'password' && order.firebaseUid === user.uid;
+  if (user.provider === 'google' && !user.id && !order.guest_checkout) return false;
   return Boolean(user.email && typeof order.customer_email === 'string' &&
     order.customer_email.trim().toLowerCase() === user.email.trim().toLowerCase());
 }

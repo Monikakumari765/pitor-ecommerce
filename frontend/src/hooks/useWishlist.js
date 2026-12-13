@@ -31,7 +31,9 @@ export function useWishlist(user, notify) {
       setSynced(true);
       setError('');
     }).catch((requestError) => {
-      if (!controller.signal.aborted) setError(requestError.response?.data?.error || 'Could not sync your wishlist.');
+      if (controller.signal.aborted) return;
+      const data = requestError.response?.data;
+      setError(data?.code === 'GOOGLE_LINK_REQUIRED' ? '' : data?.error || 'Could not sync your wishlist.');
     });
     return () => controller.abort();
   }, [user, attempt]);

@@ -84,12 +84,13 @@ func TestFirebaseLinkKeepsExistingAccount(t *testing.T) {
 		t.Fatalf("missing link-required error: %s", rec.Body)
 	}
 	request(http.MethodPost, "/api/auth/firebase/link", "", googleToken, http.StatusUnauthorized)
+	request(http.MethodPost, "/api/auth/firebase", googleToken, googleToken, http.StatusUnauthorized)
 
 	pitorToken, err := signAuthToken(account)
 	if err != nil {
 		t.Fatal(err)
 	}
-	link := request(http.MethodPost, "/api/auth/firebase/link", pitorToken, googleToken, http.StatusOK)
+	link := request(http.MethodPost, "/api/auth/firebase", pitorToken, googleToken, http.StatusOK)
 	var session struct {
 		Token string   `json:"token"`
 		User  AuthUser `json:"user"`
@@ -104,7 +105,7 @@ func TestFirebaseLinkKeepsExistingAccount(t *testing.T) {
 	request(http.MethodPost, "/api/auth/firebase/link", pitorToken, googleToken, http.StatusOK)
 	claims.Subject += "-other"
 	otherGoogleToken := signedFirebaseTestToken(t, key, "test-key", claims)
-	request(http.MethodPost, "/api/auth/firebase/link", pitorToken, otherGoogleToken, http.StatusConflict)
+	request(http.MethodPost, "/api/auth/firebase", pitorToken, otherGoogleToken, http.StatusConflict)
 
 	var storedHash string
 	if err := pool.QueryRow(ctx, "SELECT password_hash FROM users WHERE id = $1", account.ID).Scan(&storedHash); err != nil || storedHash != passwordHash {

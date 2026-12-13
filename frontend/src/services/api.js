@@ -203,12 +203,16 @@ export async function saveAddress(address) {
 }
 
 export async function fetchGoogleAccount(idToken, { signal, pitorToken } = {}) {
-  const endpoint = pitorToken ? '/auth/firebase/link' : '/auth/firebase';
-  const { data } = await api.post(endpoint, { idToken }, {
+  const options = {
     signal,
     timeout: 10_000,
     skipAccount: true,
     headers: pitorToken ? { Authorization: `Bearer ${pitorToken}` } : undefined,
+  };
+  const { data } = await api.post('/auth/firebase', { idToken }, options).catch((error) => {
+    // Older deployments accept the same proof on their dedicated linking route.
+    if (!pitorToken || error.response?.data?.code !== 'GOOGLE_LINK_REQUIRED') throw error;
+    return api.post('/auth/firebase/link', { idToken }, options);
   });
   if (!(data?.user?.id > 0) || typeof data.token !== 'string' || !data.token) {
     throw new Error('Invalid Pitor session response.');
