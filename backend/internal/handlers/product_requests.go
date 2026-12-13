@@ -56,13 +56,15 @@ func productRequestOwner(c *gin.Context) (userID *int, browserHash []byte, ok bo
 		return &id, nil, true
 	}
 
-	key, err := hex.DecodeString(c.GetHeader(ProductRequestBrowserKeyHeader))
-	if err != nil || len(key) != 32 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Sign in or use your browser’s request history."})
-		return nil, nil, false
+	browserKey := c.GetHeader(ProductRequestBrowserKeyHeader)
+	if len(browserKey) == 64 {
+		if key, err := hex.DecodeString(browserKey); err == nil {
+			hash := sha256.Sum256(key)
+			return nil, hash[:], true
+		}
 	}
-	hash := sha256.Sum256(key)
-	return nil, hash[:], true
+	c.JSON(http.StatusUnauthorized, gin.H{"error": "Sign in or use your browser’s request history."})
+	return nil, nil, false
 }
 
 func createProductRequest(c *gin.Context, pool *pgxpool.Pool) {

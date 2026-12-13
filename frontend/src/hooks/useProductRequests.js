@@ -6,7 +6,9 @@ const browserKeyStorage = 'pitor_product_requests_browser_key';
 
 function readRequests(key) {
   const requests = readDeliveryStorage(key, []);
-  return Array.isArray(requests) ? requests : [];
+  return Array.isArray(requests)
+    ? requests.filter((request) => typeof request?.id === 'string' && typeof request.product_name === 'string')
+    : [];
 }
 
 export function useProductRequests(scope, accountReady) {

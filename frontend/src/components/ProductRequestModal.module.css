@@ -1,0 +1,52 @@
+.dialog {
+  --request-surface: #fcfbf8;
+  --request-forest: #162b20;
+  --request-button: #162b20;
+  width: min(calc(100% - 2rem), 36rem);
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-warm);
+  border-radius: 4px;
+  background: var(--request-surface);
+  color: var(--text-ink);
+}
+
+:global([data-theme="dark"]) .dialog {
+  --request-surface: var(--surface-paper);
+  --request-forest: var(--brand-forest);
+  --request-button: var(--action-bg);
+}
+
+.dialog::backdrop {
+  background: rgb(16 22 17 / 65%);
+}
+
+.headline {
+  color: var(--request-forest);
+}
+
+.field {
+  display: block;
+  width: 100%;
+  margin-top: .3rem;
+  padding: .65rem .75rem;
+  border: 1px solid var(--border-warm);
+  border-radius: 4px;
+  background: var(--surface-field);
+  color: var(--text-ink);
+  font-size: 1rem;
+}
+
+.primary {
+  padding: .65rem 1rem;
+  border-radius: 4px;
+  background: var(--request-button);
+  color: var(--action-text);
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.primary:hover:enabled {
+  background: var(--action-hover);
+}

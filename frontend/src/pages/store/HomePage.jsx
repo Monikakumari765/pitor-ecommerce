@@ -42,6 +42,7 @@ export default function HomePage({
   isLoading = false,
   catalogError,
   refreshProducts,
+  onRequestProduct,
   notify,
   toast,
   delivery,
@@ -193,6 +194,14 @@ export default function HomePage({
         ) : <kbd aria-hidden="true" className="hidden rounded-store border border-warm px-2 py-1 text-xs text-stone-600 sm:block">/</kbd>}
         <button type="submit" className="shrink-0 rounded-store bg-forest px-3 py-2.5 text-sm font-semibold text-white hover:bg-forest-hover sm:px-5">Search</button>
       </form>
+      <div className="mx-auto -mt-2 mb-5 flex w-full max-w-3xl flex-wrap items-center justify-end gap-x-2 gap-y-1 text-sm">
+        {searchFilter && !showWishlist && visibleProducts.length <= 3 && (
+          <span className="text-stone-700">Can’t find what you’re looking for?</span>
+        )}
+        <button type="button" aria-haspopup="dialog" onClick={() => onRequestProduct(searchFilter, selectedCategory)} className="font-semibold text-forest underline decoration-gold underline-offset-4 hover:text-forest-hover">
+          Request a Product
+        </button>
+      </div>
 
       <nav className="store-categories" aria-label="Product categories">
         {CATEGORIES.map(([category, label, Icon]) => (

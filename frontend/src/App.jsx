@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
 import { useAuthSession } from './auth/useAuthSession';
 import Toast from './components/Toast';
 import RequireSignIn from './components/RequireSignIn';
@@ -8,15 +8,18 @@ import { useSavedDeliveryAddresses } from './hooks/useSavedDeliveryAddresses';
 import { deliveryStorageScope } from './utils/deliveryLocation';
 import { useDeliveryZone } from './hooks/useDeliveryZone';
 import { useToast } from './hooks/useToast';
+import { useProductRequests } from './hooks/useProductRequests';
 import Navbar from './components/Navbar';
 import DeliveryLocationModal from './components/DeliveryLocationModal';
 import QuickCartDrawer from './components/QuickCartDrawer';
+import ProductRequestModal from './components/ProductRequestModal';
 import HomePage from './pages/store/HomePage';
 import BundleBuilderPage from './pages/store/BundleBuilderPage';
 import CartPage from './pages/store/CartPage';
 import CheckoutPage from './pages/store/CheckoutPage';
 import LoginPage from './pages/store/LoginPage';
 import MyOrdersPage from './pages/store/MyOrdersPage';
+import ProductRequestsPage from './pages/store/ProductRequestsPage';
 import { fetchOrders, fetchProducts } from './services/api';
 import { catalogPreview } from './data/catalogPreview';
 
@@ -36,6 +39,8 @@ function App() {
   const addressBook = useSavedDeliveryAddresses(deliveryAccount);
   const deliveryZone = delivery.zone;
   const [shopDialog, setShopDialog] = useState(null);
+  const [requestPrefill, setRequestPrefill] = useState(null);
+  const productRequests = useProductRequests(deliveryAccount, Boolean(authUser));
   const [liveCatalog, setLiveCatalog] = useState(null);
   const products = liveCatalog ?? catalogPreview;
   const { cart, bundles, addToCart, addBundle, clearCart, removeFromCart, updateQuantity } = useCart(liveCatalog ?? emptyProducts);
@@ -111,6 +116,11 @@ function App() {
   const closeLocation = () => setShopDialog(shopDialog === 'cart-location' ? 'cart' : null);
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
 
+  function openProductRequest(name = '', category = '') {
+    setRequestPrefill({ name, category });
+    setShopDialog('product-request');
+  }
+
   const previousCart = useRef({ count: cartCount, bundleCount: bundles.length });
   useEffect(() => {
     const { count, bundleCount } = previousCart.current;
@@ -138,6 +148,7 @@ function App() {
         deliveryZone={deliveryZone}
         onChooseLocation={() => setShopDialog('location')}
         onOpenCart={() => setShopDialog('cart')}
+        onRequestProduct={openProductRequest}
         authUser={displayUser}
         authReady={authReady}
         onLogout={handleLogout}
@@ -161,6 +172,18 @@ function App() {
           updateQuantity={updateQuantity}
           onChooseLocation={() => setShopDialog('cart-location')}
           onClose={() => setShopDialog(null)}
+        />
+      )}
+      {shopDialog === 'product-request' && (
+        <ProductRequestModal
+          key={deliveryAccount}
+          prefill={requestPrefill}
+          accountEmail={displayUser?.email}
+          onClose={() => setShopDialog(null)}
+          submitRequest={productRequests.submit}
+          requests={productRequests.requests}
+          toast={toast}
+          notify={notify}
         />
       )}
       {!liveCatalog ? (
@@ -207,6 +230,7 @@ function App() {
               isLoading={isLoading && products.length === 0}
               catalogError={backendError}
               refreshProducts={refreshData}
+              onRequestProduct={openProductRequest}
             />
           }
         />
@@ -266,6 +290,10 @@ function App() {
           }
         />
         <Route
+          path="/account/product-requests"
+          element={<ProductRequestsPage key={deliveryAccount} {...productRequests} onRequestProduct={openProductRequest} />}
+        />
+        <Route
           path="/admin"
           element={
             <RequireSignIn {...accountAccess}>
@@ -294,6 +322,12 @@ function App() {
           />
         } />
       </Routes>
+      <footer className="border-t border-warm bg-paper">
+        <nav aria-label="Storefront footer" className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-5 text-sm font-semibold text-forest sm:px-6 lg:px-8">
+          <button type="button" aria-haspopup="dialog" onClick={() => openProductRequest()} className="underline-offset-4 hover:underline">Request a Product</button>
+          <Link to="/account/product-requests" className="underline-offset-4 hover:underline">My Product Requests</Link>
+        </nav>
+      </footer>
       {!shopDialog && <Toast message={toast} />}
     </BrowserRouter>
   );

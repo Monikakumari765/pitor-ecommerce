@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
-import { Heart, ChevronDown, ShoppingBag, User, LayoutDashboard, LogOut, Package, MapPin, Moon, Sun } from 'lucide-react';
+import { Heart, ChevronDown, ShoppingBag, User, LayoutDashboard, LogOut, Package, MapPin, Moon, Sun, List, Plus } from 'lucide-react';
 import { useColorTheme } from '../hooks/useColorTheme';
 
 export default function Navbar({
@@ -11,6 +11,7 @@ export default function Navbar({
   deliveryZone,
   onChooseLocation,
   onOpenCart,
+  onRequestProduct,
 }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef(null);
@@ -91,6 +92,8 @@ export default function Navbar({
                   <p className="truncate px-3 py-2 text-xs font-semibold text-stone-600">{profileName}</p>
                   <Link to="/orders" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-cream"><Package className="size-4" aria-hidden="true" /> My Orders</Link>
                   <Link to="/?wishlist=1#catalog" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-cream"><Heart className="size-4" aria-hidden="true" /> Wishlist</Link>
+                  <Link to="/account/product-requests" onClick={() => setProfileOpen(false)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-cream"><List className="size-4 shrink-0" aria-hidden="true" /> My Product Requests</Link>
+                  <button type="button" aria-haspopup="dialog" onClick={() => { setProfileOpen(false); onRequestProduct(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-cream"><Plus className="size-4 shrink-0" aria-hidden="true" /> Request a Product</button>
                   <button type="button" onClick={() => { setProfileOpen(false); void onLogout(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-cream"><LogOut className="size-4" aria-hidden="true" /><span className="!inline">Logout</span></button>
                 </div>
               )}
