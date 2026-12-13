@@ -179,6 +179,27 @@ export async function exchangeFirebaseToken(idToken, signal) {
   return data;
 }
 
+function productRequestOptions({ browserKey, token }) {
+  return {
+    baseURL: apiBase,
+    timeout: 6_000,
+    headers: browserKey ? { 'X-Product-Request-Key': browserKey } : { Authorization: `Bearer ${token}` },
+  };
+}
+
+export async function createProductRequest(request, identity) {
+  const { id, product_name, category, max_budget, details, contact_email } = request;
+  const { data } = await axios.post('/product-requests', { id, product_name, category, max_budget, details, contact_email }, productRequestOptions(identity));
+  if (data?.id !== id || typeof data.status !== 'string') throw new Error('Invalid product request response.');
+  return data;
+}
+
+export async function fetchProductRequests(identity) {
+  const { data } = await axios.get('/product-requests', productRequestOptions(identity));
+  if (!Array.isArray(data)) throw new Error('Invalid product request history.');
+  return data;
+}
+
 export async function searchDeliveryLocations(query, signal) {
   const { data } = await api.get('/delivery-locations/search', { params: { q: query }, signal, timeout: 8_000 });
   if (!Array.isArray(data)) throw new Error('Invalid location search response');

@@ -93,6 +93,7 @@ func runMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 		"007_firebase_users.sql",
 		"008_order_shipping_fee.sql",
 		"009_boutique_catalog.sql",
+		"010_product_requests.sql",
 	} {
 		if err := runMigration(ctx, pool, migration); err != nil {
 			return err

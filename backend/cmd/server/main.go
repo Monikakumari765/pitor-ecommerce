@@ -74,6 +74,7 @@ func run() error {
 			"Content-Type",
 			"Authorization",
 			"Idempotency-Key",
+			handlers.ProductRequestBrowserKeyHeader,
 		},
 	}))
 	router.Use(limitAPIRoutes())
@@ -93,6 +94,7 @@ func run() error {
 	handlers.NewAPIHandlers(pool, eventBroker).RegisterRoutes(router)
 	handlers.NewSocialHandlers(pool).RegisterRoutes(router)
 	handlers.NewDeliveryHandlers(pool).RegisterRoutes(router)
+	handlers.RegisterProductRequestRoutes(router, pool)
 	handlers.NewCouponHandlers(pool).RegisterRoutes(router)
 	webhookHandlers := handlers.NewWebhookHandlers(pool, os.Getenv("WEBHOOK_SECRET"), eventBroker)
 	webhookHandlers.RegisterRoutes(router)
@@ -140,10 +142,11 @@ func run() error {
 func limitAPIRoutes() gin.HandlerFunc {
 	standard := middleware.RateLimitMiddleware(60.0/60, 60)
 	strict := map[string]gin.HandlerFunc{
-		"/api/auth/login":    middleware.RateLimitMiddleware(5.0/60, 5),
-		"/api/auth/register": middleware.RateLimitMiddleware(5.0/60, 5),
-		"/api/auth/firebase": middleware.RateLimitMiddleware(5.0/60, 5),
-		"/api/orders":        middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/auth/login":       middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/auth/register":    middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/auth/firebase":    middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/orders":           middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/product-requests": middleware.RateLimitMiddleware(10.0/60, 10),
 	}
 	return func(c *gin.Context) {
 		path := c.FullPath()
