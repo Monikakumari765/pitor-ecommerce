@@ -242,10 +242,11 @@ function App() {
         <Route
           path="/checkout"
           element={
-            <RequireSignIn {...accountAccess}>
+            <RequireSignIn {...accountAccess} allowGoogleProfile>
               <CheckoutPage
-                key={authUser?.id}
-                authUser={authUser}
+                key={displayUser?.uid ?? displayUser?.id}
+                authUser={displayUser}
+                pitorSessionReady={Boolean(authUser)}
                 deliveryZone={deliveryZone}
                 localDeliveryAddresses={addressBook.addresses}
                 cart={cart}

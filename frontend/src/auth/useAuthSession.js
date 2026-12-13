@@ -61,7 +61,7 @@ async function firebaseSession(user, signal) {
       ...session.user,
       uid: user.uid,
       displayName: user.displayName || session.user.name,
-      photoURL: user.photoURL,
+      photoURL: user.photoURL || session.user.photoURL,
     },
   };
 }

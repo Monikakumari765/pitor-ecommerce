@@ -17,14 +17,17 @@ import (
 )
 
 type AuthHandlers struct {
-	pool *pgxpool.Pool
+	pool           *pgxpool.Pool
+	firebaseTokens *firebaseTokenVerifier
 }
 
 type AuthUser struct {
-	ID    int    `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
-	Role  string `json:"role"`
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	Email    string `json:"email"`
+	Role     string `json:"role"`
+	UID      string `json:"uid,omitempty"`
+	PhotoURL string `json:"photoURL,omitempty"`
 }
 
 type authRequest struct {
@@ -40,7 +43,7 @@ type authTokenClaims struct {
 }
 
 func NewAuthHandlers(pool *pgxpool.Pool) *AuthHandlers {
-	return &AuthHandlers{pool: pool}
+	return &AuthHandlers{pool: pool, firebaseTokens: newFirebaseTokenVerifier()}
 }
 
 func (handlers *AuthHandlers) RegisterRoutes(router gin.IRouter) {

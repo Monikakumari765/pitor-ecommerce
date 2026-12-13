@@ -50,6 +50,7 @@ export default function CheckoutPage({
   cart = [],
   bundles,
   authUser,
+  pitorSessionReady,
   deliveryZone,
   localDeliveryAddresses = [],
   clearCart,
@@ -57,14 +58,13 @@ export default function CheckoutPage({
 }) {
   const currentDeliveryAddress = deliveryZone?.street ? addressLine(deliveryZone) : '';
   const [shippingAddress, setShippingAddress] = useState({
-    fullName: authUser?.name ?? '',
-    email: authUser?.email ?? '',
+    fullName: authUser?.displayName || authUser?.name || '',
     phone: '',
     address: currentDeliveryAddress,
     city: deliveryZone?.city ?? '',
     postalCode: deliveryZone?.pincode ?? '',
   });
-  const [isLoadingAddresses, setIsLoadingAddresses] = useState(Boolean(authUser));
+  const [isLoadingAddresses, setIsLoadingAddresses] = useState(true);
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState(deliveryZone?.addressId || '');
   const [addressLabel, setAddressLabel] = useState('Home');
@@ -108,7 +108,7 @@ export default function CheckoutPage({
   }, [activeDelivery, deliveryRetry, postalCode]);
 
   useEffect(() => {
-    if (!authUser) return;
+    if (!pitorSessionReady) return;
     const controller = new AbortController();
     fetchAddresses(controller.signal).then((addresses) => {
       if (!controller.signal.aborted) setSavedAddresses(addresses ?? []);
@@ -118,7 +118,7 @@ export default function CheckoutPage({
       if (!controller.signal.aborted) setIsLoadingAddresses(false);
     });
     return () => controller.abort();
-  }, [authUser]);
+  }, [pitorSessionReady]);
 
   const deliveryAddresses = [
     ...localDeliveryAddresses.map((address) => ({ ...address, address_line: addressLine(address) })),
@@ -137,7 +137,7 @@ export default function CheckoutPage({
     const address = deliveryAddresses.find((item) => String(item.id) === id);
     setShippingAddress((current) => ({
       ...current,
-      fullName: address?.full_name ?? authUser?.name ?? '',
+      fullName: address?.full_name ?? (authUser?.displayName || authUser?.name || ''),
       phone: address?.phone ?? '',
       address: address?.address_line ?? currentDeliveryAddress,
       city: address?.city ?? deliveryZone?.city ?? '',
@@ -153,7 +153,7 @@ export default function CheckoutPage({
   }
 
   async function saveShippingAddress() {
-    if (isLoadingAddresses || isSavingAddress) return;
+    if (!pitorSessionReady || isLoadingAddresses || isSavingAddress) return;
     setIsSavingAddress(true);
     setAddressError('');
     setAddressNotice('');
@@ -211,7 +211,7 @@ export default function CheckoutPage({
   const promoNeedsApplying = Boolean(promoCode.trim() && !appliedCoupon);
 
   const applyPromo = async () => {
-    if (!promoCode.trim() || isApplyingPromo || isSubmitting) return;
+    if (!pitorSessionReady || !promoCode.trim() || isApplyingPromo || isSubmitting) return;
     setIsApplyingPromo(true);
     setPromoError('');
     try {
@@ -233,7 +233,7 @@ export default function CheckoutPage({
   };
 
   const reserveCartStock = useCallback(async () => {
-    if (cart.length === 0 || isReserving) return;
+    if (!pitorSessionReady || cart.length === 0 || isReserving) return;
     setIsReserving(true);
     setReservationError('');
     try {
@@ -263,14 +263,14 @@ export default function CheckoutPage({
     } finally {
       setIsReserving(false);
     }
-  }, [cart, isReserving]);
+  }, [cart, isReserving, pitorSessionReady]);
 
   useEffect(() => {
-    if (cart.length > 0 && !initialReservationAttemptedRef.current) {
+    if (pitorSessionReady && cart.length > 0 && !initialReservationAttemptedRef.current) {
       initialReservationAttemptedRef.current = true;
       void reserveCartStock();
     }
-  }, [cart.length, reserveCartStock]);
+  }, [cart.length, pitorSessionReady, reserveCartStock]);
 
   useEffect(() => {
     if (!reservationExpiry) return undefined;
@@ -411,7 +411,7 @@ export default function CheckoutPage({
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (cart.length === 0 || isSubmitting || isApplyingPromo || promoNeedsApplying || !reservationReady || !checkoutDelivery?.available) return;
+    if (!pitorSessionReady || cart.length === 0 || isSubmitting || isApplyingPromo || promoNeedsApplying || !reservationReady || !checkoutDelivery?.available) return;
 
     setIsSubmitting(true);
     setSubmitError('');
@@ -421,7 +421,7 @@ export default function CheckoutPage({
           coupon_code: appliedCoupon?.code,
           bundle_product_ids: bundles?.length ? bundles : undefined,
           customer_name: shippingAddress.fullName,
-          customer_email: shippingAddress.email,
+          customer_email: authUser.email,
           shipping_address: {
             address: shippingAddress.address,
             city: shippingAddress.city,
@@ -755,7 +755,7 @@ export default function CheckoutPage({
               </label>
               <label className="text-sm font-medium text-gray-700">
                 Email
-                <input readOnly type="email" autoComplete="email" name="email" value={shippingAddress.email} className={`${inputClassName} mt-1.5`} />
+                <input readOnly type="email" autoComplete="email" name="email" value={authUser?.email ?? ''} className={`${inputClassName} mt-1.5`} />
               </label>
               <label className="text-sm font-medium text-gray-700 sm:col-span-2">
                 Address
@@ -787,7 +787,7 @@ export default function CheckoutPage({
                   <input type="checkbox" checked={defaultAddress} disabled={isSavingAddress} onChange={(event) => setDefaultAddress(event.target.checked)} className="accent-forest" />
                   Make default
                 </label>
-                <button type="button" disabled={isLoadingAddresses || isSavingAddress} onClick={saveShippingAddress} className="rounded-lg border border-forest px-3 py-2 text-sm font-semibold text-forest hover:bg-blue-50 disabled:opacity-60">
+                <button type="button" disabled={!pitorSessionReady || isLoadingAddresses || isSavingAddress} onClick={saveShippingAddress} className="rounded-lg border border-forest px-3 py-2 text-sm font-semibold text-forest hover:bg-blue-50 disabled:opacity-60">
                   {isSavingAddress ? 'Saving…' : 'Save address'}
                 </button>
               </div>
@@ -804,10 +804,10 @@ export default function CheckoutPage({
           </div>
           <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3">
             <p className="text-sm font-semibold text-blue-900">
-              {reservedUntil ? `Stock reserved for ${reservedUntil}` : 'Reserving stock for checkout'}
+              {reservedUntil ? `Stock reserved for ${reservedUntil}` : 'Stock reservation'}
             </p>
             <p className="mt-1 text-sm text-blue-800">
-              {isReserving ? 'Securing items…' : `Reservation expires in ${countdown}`}
+              {!pitorSessionReady ? 'Stock reservation starts when your Pitor account connects.' : isReserving ? 'Securing items…' : `Reservation expires in ${countdown}`}
             </p>
             {reservationError && (
               <p role="alert" className="mt-2 text-sm text-red-700">{reservationError}</p>
@@ -848,7 +848,7 @@ export default function CheckoutPage({
               />
               <button
                 type="button"
-                disabled={isApplyingPromo || isSubmitting || !promoCode.trim() || Boolean(appliedCoupon)}
+                disabled={!pitorSessionReady || isApplyingPromo || isSubmitting || !promoCode.trim() || Boolean(appliedCoupon)}
                 onClick={() => void applyPromo()}
                 className="rounded-lg border border-blue-200 px-4 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50"
               >
@@ -886,7 +886,7 @@ export default function CheckoutPage({
           </div>
           <button
             type="submit"
-            disabled={isSubmitting || isReserving || isApplyingPromo || promoNeedsApplying || !reservationReady || checkingDelivery || checkoutDelivery?.available === false}
+            disabled={!pitorSessionReady || isSubmitting || isReserving || isApplyingPromo || promoNeedsApplying || !reservationReady || !checkoutDelivery?.available}
             className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-forest px-4 py-3 font-semibold text-white transition hover:bg-forest-hover disabled:cursor-not-allowed disabled:opacity-70"
           >
             <LockKeyhole className="h-4 w-4" />
