@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ArrowDownRight, Heart, Grid2X2, Shirt, Lamp, Sparkles, Briefcase } from 'lucide-react';
 import CatalogToolbar from '../../components/CatalogToolbar';
+import HeroShowcase from '../../components/HeroShowcase';
 import MatchQuizModal from '../../components/MatchQuizModal';
 import ImageLightboxModal from '../../components/ImageLightboxModal';
 import ProductCard from '../../components/ProductCard';
@@ -90,6 +91,7 @@ export default function HomePage({
 }) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const navigationType = useNavigationType();
   const searchInputRef = useRef(null);
   const showWishlist = params.get('wishlist') === '1';
@@ -160,9 +162,37 @@ export default function HomePage({
     ].slice(0, recentSearchLimit));
   }
 
-  function viewProduct(product, show = (item) => setDetailsSku(item.sku), term = searchFilter) {
+  function rememberProduct(product, term = searchFilter) {
     rememberSearch(term && productMatchesSearch(product, term, storefrontCategory(product)) ? term : product.name);
     setRecentIds((ids) => [product.sku, ...ids.filter((id) => id !== product.sku && id !== product.id)].slice(0, recentProductLimit));
+  }
+
+  function productLink(product) {
+    const next = new URLSearchParams(params);
+    next.set('product', product.sku);
+    return {
+      to: { pathname: location.pathname, search: `?${next}` },
+      state: detailsSku ? location.state : { openedProductInStore: true },
+    };
+  }
+
+  function showProductDetails(product) {
+    const { to, state } = productLink(product);
+    navigate(to, { replace: Boolean(detailsSku), state });
+  }
+
+  function closeProductDetails() {
+    if (location.state?.openedProductInStore) {
+      navigate(-1);
+      return;
+    }
+    const next = new URLSearchParams(params);
+    next.delete('product');
+    setParams(next, { replace: true });
+  }
+
+  function viewProduct(product, show = showProductDetails, term = searchFilter) {
+    rememberProduct(product, term);
     show(product);
   }
 
@@ -192,7 +222,7 @@ export default function HomePage({
   const [searchFilter, setSearchFilter] = useState('');
   const [lastCatalogReset, setLastCatalogReset] = useState(location.key);
   const [lightboxProduct, setLightboxProduct] = useState(null);
-  const [detailsSku, setDetailsSku] = useState(null);
+  const detailsSku = params.get('product');
   const detailsProduct = products.find((product) => product.sku === detailsSku);
   const [localQuizOpen, setQuizOpen] = useState(false);
   const quizFromLink = params.get('quiz') === '1';
@@ -275,12 +305,14 @@ export default function HomePage({
             Explore the shop <ArrowDownRight className="h-5 w-5" aria-hidden="true" />
           </Link>
         </div>
-        <div className="store-hero-art" aria-hidden="true">
-          <img
-            src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1000&q=85"
-            alt=""
-          />
-        </div>
+        <HeroShowcase
+          products={products}
+          isLoading={isLoading}
+          paused={Boolean(detailsProduct)}
+          getCategory={storefrontCategory}
+          getProductLink={productLink}
+          onExplore={rememberProduct}
+        />
       </section>
 
       <section aria-label="Personal shopping tools" className="mb-6 flex flex-wrap items-center justify-between gap-3 border-y border-warm py-3">
@@ -433,7 +465,7 @@ export default function HomePage({
           onSelectDeliveryZone={onSelectDeliveryZone}
           toast={toast}
           authUser={authUser}
-          onClose={() => setDetailsSku(null)}
+          onClose={closeProductDetails}
           onSelectProduct={viewProduct}
           cart={cart}
           onAddToCart={addToCart}

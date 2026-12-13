@@ -3,7 +3,7 @@ import { ImageOff } from 'lucide-react';
 
 import { isProductEmoji } from '../utils/productImage';
 
-export default function ProductImage({ src, alt = '', className = '', imageClassName = '' }) {
+export default function ProductImage({ src, alt = '', className = '', imageClassName = '', loading = 'lazy', fetchPriority }) {
   const [failedSrc, setFailedSrc] = useState(null);
 
   return (
@@ -14,7 +14,8 @@ export default function ProductImage({ src, alt = '', className = '', imageClass
         <img
           src={src}
           alt={alt}
-          loading="lazy"
+          loading={loading}
+          fetchPriority={fetchPriority}
           decoding="async"
           onError={() => setFailedSrc(src)}
           className={`h-full w-full object-cover ${imageClassName}`}
