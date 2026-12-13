@@ -174,18 +174,20 @@ function DashboardAnalytics({ orders }) {
                 <AreaChart data={analytics.daily_revenue} margin={{ top: 8, right: 12, left: 0, bottom: 0 }} accessibilityLayer>
                   <defs>
                     <linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#1B4332" stopOpacity={0.32} />
-                      <stop offset="100%" stopColor="#1B4332" stopOpacity={0.03} />
+                      <stop offset="0%" stopColor="var(--brand-forest)" stopOpacity={0.32} />
+                      <stop offset="100%" stopColor="var(--brand-forest)" stopOpacity={0.03} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid vertical={false} stroke="var(--border-warm)" strokeDasharray="4 4" />
-                  <XAxis dataKey="date" tickFormatter={(date) => weekday.format(new Date(date))} tickLine={false} axisLine={false} tick={{ fill: '#4b5563', fontSize: 12 }} />
-                  <YAxis width={62} tickFormatter={formatCompactCurrency} tickLine={false} axisLine={false} tick={{ fill: '#4b5563', fontSize: 12 }} />
+                  <XAxis dataKey="date" tickFormatter={(date) => weekday.format(new Date(date))} tickLine={false} axisLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} />
+                  <YAxis width={62} tickFormatter={formatCompactCurrency} tickLine={false} axisLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} />
                   <Tooltip
+                    contentStyle={{ backgroundColor: 'var(--surface-paper)', borderColor: 'var(--border-warm)', color: 'var(--text-ink)' }}
+                    itemStyle={{ color: 'var(--text-ink)' }}
                     labelFormatter={(date) => calendarDate.format(new Date(date))}
                     formatter={(value) => [formatCurrency(value), 'Revenue']}
                   />
-                  <Area type="monotone" dataKey="revenue" stroke="#1B4332" strokeWidth={2} fill="url(#revenue-fill)" isAnimationActive={false} />
+                  <Area type="monotone" dataKey="revenue" stroke="var(--brand-forest)" strokeWidth={2} fill="url(#revenue-fill)" isAnimationActive={false} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -200,7 +202,7 @@ function DashboardAnalytics({ orders }) {
                 <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                   <BarChart data={analytics.category_sales} layout="vertical" margin={{ top: 4, right: 12, left: 0, bottom: 0 }} accessibilityLayer>
                     <CartesianGrid horizontal={false} stroke="var(--border-warm)" strokeDasharray="4 4" />
-                    <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: '#4b5563', fontSize: 12 }} />
+                    <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} />
                     <YAxis
                       type="category"
                       dataKey="category"
@@ -208,9 +210,9 @@ function DashboardAnalytics({ orders }) {
                       tickFormatter={(name) => (name.length > 16 ? `${name.slice(0, 15)}…` : name)}
                       tickLine={false}
                       axisLine={false}
-                      tick={{ fill: '#4b5563', fontSize: 12 }}
+                      tick={{ fill: 'var(--text-muted)', fontSize: 12 }}
                     />
-                    <Tooltip content={<CategorySalesTooltip />} cursor={{ fill: '#f1f5f9' }} />
+                    <Tooltip content={<CategorySalesTooltip />} cursor={{ fill: 'var(--surface-parchment)' }} />
                     <Bar dataKey="units_sold" name="Units sold" fill="var(--accent-gold)" radius={[0, 4, 4, 0]} maxBarSize={22} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>

@@ -13,7 +13,7 @@ export default function OrderTotals({ subtotal, bundleSavings, coupon, shippingF
       )}
       {coupon && (
         <div className="flex justify-between gap-3 font-medium text-forest">
-          <dt>Discount <span className="rounded-full border border-gold bg-cream px-2 py-0.5 text-xs font-semibold text-[#79531D]">{coupon.code}</span></dt>
+          <dt>Discount <span className="rounded-full border border-gold bg-cream px-2 py-0.5 text-xs font-semibold text-gold">{coupon.code}</span></dt>
           <dd>−{formatRupees(coupon.discount_amount)}</dd>
         </div>
       )}

@@ -142,11 +142,11 @@ export default function RazorpayMockModal({
                     className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
                   />
                 </label>
-                <div className="mx-auto grid h-24 w-24 grid-cols-7 gap-0.5 border-4 border-white bg-white p-1 shadow sm:mx-0" role="img" aria-label="Illustration of a test UPI QR code">
+                <div className="mx-auto grid h-24 w-24 grid-cols-7 gap-0.5 border-4 border-white bg-[#fff] p-1 shadow sm:mx-0" role="img" aria-label="Illustration of a test UPI QR code">
                   {Array.from({ length: 49 }, (_, index) => (
                     <span
                       key={index}
-                      className={qrCells[index % qrCells.length] ? 'bg-slate-900' : 'bg-white'}
+                      className={qrCells[index % qrCells.length] ? 'bg-black' : ''}
                     />
                   ))}
                 </div>

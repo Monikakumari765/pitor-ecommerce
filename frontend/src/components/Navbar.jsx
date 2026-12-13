@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
-import { Heart, ChevronDown, ShoppingBag, User, LayoutDashboard, LogOut, Package, MapPin } from 'lucide-react';
+import { Heart, ChevronDown, ShoppingBag, User, LayoutDashboard, LogOut, Package, MapPin, Moon, Sun } from 'lucide-react';
+import { useColorTheme } from '../hooks/useColorTheme';
 
 export default function Navbar({
   cartCount = 0,
@@ -15,6 +16,7 @@ export default function Navbar({
   const profileRef = useRef(null);
   const profileButton = useRef(null);
   const location = useLocation();
+  const { isDark, toggleTheme } = useColorTheme();
   const profileName = authUser?.displayName || authUser?.name || authUser?.email;
 
   useEffect(() => {
@@ -59,6 +61,9 @@ export default function Navbar({
 
         {/* Action Links */}
         <div className="store-actions">
+          <button type="button" aria-label="Dark mode" aria-pressed={isDark} title={isDark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme} className="store-theme-toggle">
+            {isDark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
+          </button>
           {authUser?.role === 'ADMIN' && <Link to="/admin" aria-label="Admin dashboard" className="flex items-center gap-1.5 hover:text-forest">
             <LayoutDashboard className="w-4 h-4" />
             <span>Admin</span>

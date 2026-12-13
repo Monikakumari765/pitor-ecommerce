@@ -16,7 +16,7 @@
 }
 
 .eyebrow {
-  color: #6B7268;
+  color: var(--text-muted);
   font: 600 11px/1.5 var(--font-sans);
   letter-spacing: 0.18em;
 }
@@ -30,7 +30,7 @@
 .subtitle,
 .googleNote {
   margin-top: 8px;
-  color: #5A625C;
+  color: var(--text-muted);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -49,7 +49,7 @@
 .demoButton {
   border: 1px solid var(--account-rule);
   background: var(--surface-paper);
-  color: #1F2421;
+  color: var(--text-ink);
 }
 
 .googleButton {
@@ -80,7 +80,7 @@
   align-items: center;
   gap: 12px;
   margin-block: 22px 12px;
-  color: #6B7268;
+  color: var(--text-muted);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -105,7 +105,7 @@
   margin-bottom: -1px;
   padding: 10px 4px;
   border-bottom: 2px solid transparent;
-  color: #7A807B;
+  color: var(--text-muted);
   font-size: 14px;
   font-weight: 600;
 }
@@ -123,7 +123,7 @@
 .label {
   display: grid;
   gap: 6px;
-  color: #36403A;
+  color: var(--text-ink);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -136,8 +136,8 @@
   padding-inline: 12px;
   border: 1px solid var(--account-rule);
   border-radius: var(--store-corner);
-  background: #FFFFFF;
-  color: #1F2421;
+  background: var(--surface-field);
+  color: var(--text-ink);
   font-size: 16px;
   font-weight: 400;
   letter-spacing: normal;
@@ -164,7 +164,7 @@
   inset-inline-end: 3px;
   min-width: 52px;
   padding-inline: 6px;
-  color: #5A625C;
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: normal;
@@ -173,7 +173,7 @@
 
 .passwordToggle:hover,
 .shoppingLink:hover {
-  color: #1F3D2E;
+  color: var(--brand-forest-hover);
 }
 
 .passwordToggle:focus-visible {
@@ -183,13 +183,13 @@
 .submit {
   height: 46px;
   margin-top: 4px;
-  background: var(--account-forest);
-  color: #FFFFFF;
+  background: var(--action-bg);
+  color: var(--action-text);
   letter-spacing: 0.06em;
 }
 
 .submit:enabled:hover {
-  background: #1F3D2E;
+  background: var(--action-hover);
 }
 
 .demoButton {
