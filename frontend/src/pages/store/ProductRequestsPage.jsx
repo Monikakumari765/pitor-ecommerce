@@ -3,19 +3,17 @@ import ProductRequestCard from '../../components/ProductRequestCard';
 
 export default function ProductRequestsPage({ requests, canSync, refresh, onRequestProduct }) {
   const [attempt, setAttempt] = useState(0);
-  const [refreshing, setRefreshing] = useState(canSync);
-  const [error, setError] = useState(false);
+  const [outcome, setOutcome] = useState(null);
+  const refreshing = canSync && outcome?.attempt !== attempt;
+  const error = !refreshing && outcome?.error;
 
   useEffect(() => {
     if (!canSync) return undefined;
     let active = true;
-    setRefreshing(true);
-    setError(false);
-    refresh().catch(() => {
-      if (active) setError(true);
-    }).finally(() => {
-      if (active) setRefreshing(false);
-    });
+    refresh().then(
+      () => { if (active) setOutcome({ attempt, error: false }); },
+      () => { if (active) setOutcome({ attempt, error: true }); },
+    );
     return () => { active = false; };
   }, [attempt, canSync, refresh]);
 

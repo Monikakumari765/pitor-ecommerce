@@ -152,6 +152,8 @@ The health check is `GET /health`. It returns a JSON status and checks the Postg
 | `POST` | `/products/{id}/reviews` | Write or update a verified-buyer review | Requires a bearer token and a qualifying purchase; `{"rating":5,"comment":"Works well"}` | `200` saved review |
 | `GET` | `/wishlist` | List saved products | Requires a bearer token | `200` product array |
 | `POST` | `/wishlist/{productId}/toggle` | Save or remove a product | Requires a bearer token | `200` product ID and wishlist state |
+| `POST` | `/product-requests` | Submit a sourcing request | Account bearer token or `X-Product-Request-Key`. Send `product_name`, `category`, optional `max_budget` and `details`, and a `contact_email` for guests. Reuse the same optional UUID `id` when retrying. | `201` request and status |
+| `GET` | `/product-requests` | List a customer's sourcing requests | Account bearer token or the browser's `X-Product-Request-Key` | `200` request array |
 | `GET` | `/delivery-zones/{pincode}` | Verify a pincode with the Postal PIN Code API | Six-digit Indian pincode | `200` district, state and delivery estimate, `400` invalid format, `404` no postal records, or `502` verification could not complete |
 | `GET` | `/delivery-locations/search` | Suggest delivery locations | `q` contains a pincode, area, or city | `200` suggested locations |
 | `POST` | `/delivery-locations/reverse` | Resolve a device location to an Indian pincode | `{"latitude":22.719,"longitude":75.857}` | `200` area, city, state, and pincode |
@@ -176,6 +178,8 @@ The health check is `GET /health`. It returns a JSON status and checks the Postg
 | `PATCH` | `/orders/{id}/status` | Advance or cancel an order | Requires an `ADMIN` bearer token; `{"status": "PAID"}` | `200` updated order |
 
 Send the account token on protected requests as `Authorization: Bearer <token>`. The login and registration response contains `token` and `user` fields.
+
+The storefront generates a random 32-byte key (64 hexadecimal characters) for guest product requests. Keep it private to the browser. The API stores a hash of the key and returns only requests belonging to that browser or the signed-in account. New requests start as `Received`. History displays the saved status as sourcing progresses.
 
 Login, registration, Firebase token exchange, and order creation each allow a burst of five requests per IP and refill at five requests per minute. Public API routes share a 60-request burst and refill at 60 requests per minute. Rate limits apply per backend instance. Behind a reverse proxy, set `TRUSTED_PROXY_CIDRS` to the comma-separated addresses or networks of your forwarding proxies so the backend can use client IPs from `X-Forwarded-For`.
 
