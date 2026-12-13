@@ -11,17 +11,20 @@ const unavailableMessage = 'Delivery is unavailable for this pincode';
 const verificationMessage = 'Unable to verify pincode right now. Please try again.';
 const verificationFailure = { available: false, retryable: true, message: verificationMessage };
 
-const expressDistricts = new Set(['indore', 'patna']);
+export const expressHubDistricts = ['Indore', 'Patna'];
+export const expressDeliveryWindow = '1–2 days';
+export const standardDeliveryWindow = '3–5 business days';
+const expressDistricts = new Set(expressHubDistricts.map((district) => district.toLowerCase()));
 
 const express = {
-  eta: 'Express Delivery in 1–2 days (COD Available)',
-  headerLabel: 'Delivery in 1–2 days',
+  eta: `Express Delivery in ${expressDeliveryWindow} (COD Available)`,
+  headerLabel: `Delivery in ${expressDeliveryWindow}`,
   badge: 'Express Hub',
   expressAvailable: true,
 };
 const standard = {
-  eta: 'Standard Delivery in 3–5 business days (COD & Online Payment Available)',
-  headerLabel: 'Delivery in 3–5 business days',
+  eta: `Standard Delivery in ${standardDeliveryWindow} (COD & Online Payment Available)`,
+  headerLabel: `Delivery in ${standardDeliveryWindow}`,
   badge: 'Standard Delivery',
   expressAvailable: false,
 };

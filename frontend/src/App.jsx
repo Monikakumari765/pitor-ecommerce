@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthSession } from './auth/useAuthSession';
 import Toast from './components/Toast';
 import RequireSignIn from './components/RequireSignIn';
@@ -13,6 +13,7 @@ import Navbar from './components/Navbar';
 import DeliveryLocationModal from './components/DeliveryLocationModal';
 import QuickCartDrawer from './components/QuickCartDrawer';
 import ProductRequestModal from './components/ProductRequestModal';
+import StoreFooter from './components/StoreFooter';
 import HomePage from './pages/store/HomePage';
 import BundleBuilderPage from './pages/store/BundleBuilderPage';
 import CartPage from './pages/store/CartPage';
@@ -24,6 +25,7 @@ import { fetchOrders, fetchProducts } from './services/api';
 import { catalogPreview } from './data/catalogPreview';
 
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const StoreInfoPage = lazy(() => import('./pages/store/StoreInfoPage'));
 const emptyProducts = [];
 
 function App() {
@@ -294,6 +296,14 @@ function App() {
           element={<ProductRequestsPage key={deliveryAccount} {...productRequests} onRequestProduct={openProductRequest} />}
         />
         <Route
+          path="/info/:topic"
+          element={(
+            <Suspense fallback={<p role="status" className="p-8 text-sm text-stone-600">Loading store information…</p>}>
+              <StoreInfoPage onChooseLocation={() => setShopDialog('location')} onRequestProduct={openProductRequest} />
+            </Suspense>
+          )}
+        />
+        <Route
           path="/admin"
           element={
             <RequireSignIn {...accountAccess}>
@@ -322,12 +332,7 @@ function App() {
           />
         } />
       </Routes>
-      <footer className="border-t border-warm bg-paper">
-        <nav aria-label="Storefront footer" className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-5 text-sm font-semibold text-forest sm:px-6 lg:px-8">
-          <button type="button" aria-haspopup="dialog" onClick={() => openProductRequest()} className="underline-offset-4 hover:underline">Request a Product</button>
-          <Link to="/account/product-requests" className="underline-offset-4 hover:underline">My Product Requests</Link>
-        </nav>
-      </footer>
+      <StoreFooter onRequestProduct={openProductRequest} />
       {!shopDialog && <Toast message={toast} aboveNavigation />}
     </BrowserRouter>
   );

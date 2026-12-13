@@ -1,24 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowDownRight, Heart, ShoppingBag, Grid2X2, Shirt, Lamp, Sparkles, Briefcase, Search, X } from 'lucide-react';
+import { ArrowDownRight, Heart, ShoppingBag, Grid2X2, Shirt, Lamp, Sparkles, Briefcase } from 'lucide-react';
 import MatchQuizModal from '../../components/MatchQuizModal';
 import ImageLightboxModal from '../../components/ImageLightboxModal';
 import QuantityStepper from '../../components/QuantityStepper';
 import ProductImage from '../../components/ProductImage';
 import ProductImageButton from '../../components/ProductImageButton';
 import ProductGridSkeleton from '../../components/ProductGridSkeleton';
+import StoreSearch from '../../components/StoreSearch';
 import { useWishlist } from '../../hooks/useWishlist';
+import { storefrontCategories } from '../../data/storefrontCategories';
 import { formatRupees } from '../../utils/currency';
 import { productMatchesSearch } from '../../utils/productSearch';
 import ProductDetailsModal from './ProductDetailsModal';
 
-const CATEGORIES = [
-  ['', 'All', Grid2X2],
-  ['Apparel & Wardrobe', 'Apparel & Wardrobe', Shirt],
-  ['Everyday Carry & Accessories', 'Everyday Carry & Accessories', Briefcase],
-  ['Home & Living', 'Home & Living', Lamp],
-  ['Wellness & Personal Care', 'Wellness & Personal Care', Sparkles],
-];
+const categoryIcons = {
+  'apparel-wardrobe': Shirt,
+  'everyday-carry-accessories': Briefcase,
+  'home-living': Lamp,
+  'wellness-personal-care': Sparkles,
+};
+const categories = [{ slug: '', label: 'All' }, ...storefrontCategories];
+const recentSearchesKey = 'pitor_recent_searches';
+const recentSearchLimit = 6;
 
 const legacyCategories = {
   Fashion: 'Apparel & Wardrobe',
@@ -32,6 +36,23 @@ function storefrontCategory(product) {
   if (product.sku === 'FASH-201' || product.sku === 'FASH-202') return 'Everyday Carry & Accessories';
   if (product.sku === 'PIT-SPO-001') return 'Apparel & Wardrobe';
   return legacyCategories[product.category] ?? product.category;
+}
+
+function readRecentSearches() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(recentSearchesKey) ?? '[]');
+    if (!Array.isArray(stored)) return [];
+    const terms = new Map();
+    for (const entry of stored) {
+      const term = typeof entry === 'string' ? entry.trim() : '';
+      if (!term || terms.has(term.toLowerCase())) continue;
+      terms.set(term.toLowerCase(), term);
+      if (terms.size === recentSearchLimit) break;
+    }
+    return [...terms.values()];
+  } catch {
+    return [];
+  }
 }
 
 export default function HomePage({
@@ -62,7 +83,10 @@ export default function HomePage({
   }
 
   useEffect(() => {
-    if (location.hash === '#catalog') document.getElementById('catalog')?.scrollIntoView();
+    if (location.hash === '#catalog') {
+      document.getElementById('catalog')?.scrollIntoView();
+      if (location.state?.resetCatalogSearch) document.getElementById('catalog-title')?.focus({ preventScroll: true });
+    }
     if (location.hash !== '#store-search') return undefined;
     const frame = window.requestAnimationFrame(() => {
       document.getElementById('store-search')?.scrollIntoView({ block: 'start' });
@@ -90,32 +114,56 @@ export default function HomePage({
       return [];
     }
   });
+  const [recentSearches, setRecentSearches] = useState(readRecentSearches);
 
   useEffect(() => {
     try { localStorage.setItem('pitor_recent_products', JSON.stringify(recentIds)); } catch { /* Keep in-memory history. */ }
   }, [recentIds]);
 
-  function viewProduct(product, show = (item) => setDetailsSku(item.sku)) {
+  useEffect(() => {
+    try {
+      localStorage.setItem(recentSearchesKey, JSON.stringify(recentSearches));
+    } catch { /* Keep in-memory history. */ }
+  }, [recentSearches]);
+
+  function rememberSearch(term) {
+    if (!term) return;
+    setRecentSearches((terms) => [
+      term,
+      ...terms.filter((previous) => previous.toLowerCase() !== term.toLowerCase()),
+    ].slice(0, recentSearchLimit));
+  }
+
+  function viewProduct(product, show = (item) => setDetailsSku(item.sku), term = searchFilter) {
+    rememberSearch(term && productMatchesSearch(product, term, storefrontCategory(product)) ? term : product.name);
     setRecentIds((ids) => [product.sku, ...ids.filter((id) => id !== product.sku && id !== product.id)].slice(0, 8));
     show(product);
   }
 
   const recentProducts = [...new Set(recentIds.map((id) => products.find((product) => product.sku === id || product.id === id)).filter(Boolean))];
-  const [selectedCategory, setSelectedCategory] = useState('');
+  const category = storefrontCategories.find(({ slug }) => slug === params.get('category'));
+  const selectedCategory = category?.label ?? '';
   const [selectedSort, setSelectedSort] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFilter, setSearchFilter] = useState('');
+  const [lastCatalogReset, setLastCatalogReset] = useState(location.key);
   const [lightboxProduct, setLightboxProduct] = useState(null);
   const [detailsSku, setDetailsSku] = useState(null);
   const detailsProduct = products.find((product) => product.sku === detailsSku);
-  const [quizOpen, setQuizOpen] = useState(false);
+  const [localQuizOpen, setQuizOpen] = useState(false);
+  const quizFromLink = params.get('quiz') === '1';
+  const quizOpen = localQuizOpen || quizFromLink;
   const { ids: wishlistIds, synced: wishlistSynced, error: wishlistError, pending: pendingWishlistProduct, toggle: changeWishlist, reload: reloadWishlist } = useWishlist(authUser, notify);
-  const visibleProducts = products.filter((product) => {
+  const scopedProducts = products.filter((product) => {
     const collection = storefrontCategory(product);
     return (!showWishlist || wishlistIds.has(product.id)) &&
-      (!selectedCategory || collection === selectedCategory) &&
-      productMatchesSearch(product, searchFilter, collection);
+      (!selectedCategory || collection === selectedCategory);
   });
+  const visibleProducts = scopedProducts.filter((product) => productMatchesSearch(product, searchFilter, storefrontCategory(product)));
+  const trimmedQuery = searchQuery.trim();
+  const searchSuggestions = trimmedQuery
+    ? scopedProducts.filter((product) => productMatchesSearch(product, trimmedQuery, storefrontCategory(product))).slice(0, 4)
+    : [];
   const sortProducts = {
     price_asc: (left, right) => left.price - right.price,
     price_desc: (left, right) => right.price - left.price,
@@ -123,6 +171,12 @@ export default function HomePage({
     stock_asc: (left, right) => left.available_stock - right.available_stock,
   }[selectedSort] ?? ((left, right) => Number(Boolean(right.description)) - Number(Boolean(left.description)));
   visibleProducts.sort(sortProducts);
+
+  if (location.state?.resetCatalogSearch && lastCatalogReset !== location.key) {
+    setLastCatalogReset(location.key);
+    clearSearch();
+    setSelectedSort('');
+  }
 
   useEffect(() => {
     const timeoutID = window.setTimeout(() => setSearchFilter(searchQuery.trim()), 300);
@@ -134,15 +188,38 @@ export default function HomePage({
     setSearchFilter('');
   }
 
-  function browseCategory(category) {
-    setSelectedCategory(category);
-    setShowWishlist(false);
+  function submitSearch(term, browseAll = false) {
+    const query = term.trim();
+    setSearchQuery(query);
+    setSearchFilter(query);
+    rememberSearch(query);
+    if (browseAll && (category || showWishlist)) browseCategory('');
   }
 
-  function resetFilters() {
+  function browseCategory(slug) {
+    const next = new URLSearchParams(params);
+    if (slug) next.set('category', slug);
+    else next.delete('category');
+    next.delete('wishlist');
+    setParams(next, { replace: true });
+  }
+
+  function resetFilters(clearWishlist = false) {
+    const next = new URLSearchParams(params);
+    next.delete('category');
+    if (clearWishlist) next.delete('wishlist');
+    setParams(next, { replace: true });
     clearSearch();
-    setSelectedCategory('');
     setSelectedSort('');
+  }
+
+  function closeQuiz() {
+    setQuizOpen(false);
+    if (quizFromLink) {
+      const next = new URLSearchParams(params);
+      next.delete('quiz');
+      setParams(next, { replace: true });
+    }
   }
 
   return (
@@ -172,35 +249,18 @@ export default function HomePage({
         </button>
       </section>
 
-      <form
-        id="store-search"
-        role="search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setSearchFilter(searchQuery.trim());
-        }}
-        className="mx-auto mb-5 flex w-full max-w-3xl min-w-0 scroll-mt-28 items-center gap-2 rounded-store border border-warm bg-paper p-2"
-      >
-        <Search aria-hidden="true" className="ml-2 size-5 shrink-0 text-forest" />
-        <input
-          id="shop-search-input"
-          ref={searchInputRef}
-          type="search"
-          aria-label="Search products"
-          aria-controls="catalog"
-          value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
-          placeholder="Search the shop"
-          className="min-w-0 flex-1 rounded-store px-2 py-2.5 text-sm sm:text-base [&::-webkit-search-cancel-button]:hidden"
-        />
-        {searchQuery ? (
-          <button type="button" aria-label="Clear search" onClick={() => {
-            clearSearch();
-            searchInputRef.current?.focus();
-          }} className="rounded-store p-2 text-stone-600 hover:bg-cream"><X aria-hidden="true" className="size-4" /></button>
-        ) : <kbd aria-hidden="true" className="hidden rounded-store border border-warm px-2 py-1 text-xs text-stone-600 sm:block">/</kbd>}
-        <button type="submit" className="shrink-0 rounded-store bg-forest px-3 py-2.5 text-sm font-semibold text-white hover:bg-forest-hover sm:px-5">Search</button>
-      </form>
+      <StoreSearch
+        inputRef={searchInputRef}
+        query={searchQuery}
+        products={products}
+        suggestions={searchSuggestions}
+        recentSearches={recentSearches}
+        onChange={setSearchQuery}
+        onClearQuery={clearSearch}
+        onClearHistory={() => setRecentSearches([])}
+        onSearch={submitSearch}
+        onSelectProduct={(product) => viewProduct(product, undefined, trimmedQuery)}
+      />
       <div className="mx-auto -mt-2 mb-5 flex w-full max-w-3xl flex-wrap items-center justify-end gap-x-2 gap-y-1 text-sm">
         {searchFilter && !showWishlist && visibleProducts.length <= 3 && (
           <span className="text-stone-700">Can’t find what you’re looking for?</span>
@@ -211,23 +271,26 @@ export default function HomePage({
       </div>
 
       <nav className="store-categories" aria-label="Product categories">
-        {CATEGORIES.map(([category, label, Icon]) => (
-          <button
-            key={category}
-            type="button"
-            aria-pressed={!showWishlist && selectedCategory === category}
-            onClick={() => browseCategory(category)}
-          >
-            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {label}
-          </button>
-        ))}
+        {categories.map(({ slug, label }) => {
+          const Icon = categoryIcons[slug] ?? Grid2X2;
+          return (
+            <button
+              key={slug}
+              type="button"
+              aria-pressed={!showWishlist && (category?.slug ?? '') === slug}
+              onClick={() => browseCategory(slug)}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {label}
+            </button>
+          );
+        })}
       </nav>
 
       <section id="catalog" aria-labelledby="catalog-title" className="scroll-mt-36">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 id="catalog-title" className="font-serif store-heading">
+          <h2 id="catalog-title" tabIndex={-1} className="font-serif store-heading">
             {showWishlist ? 'Your wishlist' : searchFilter ? `Results for “${searchFilter}”` : selectedCategory || 'Shop all products'}
           </h2>
           {!isLoading && !catalogError && (
@@ -356,15 +419,15 @@ export default function HomePage({
             ? wishlistIds.size === 0 ? 'Your wishlist is empty.' : 'No wishlist items match your filters.'
             : 'No products found.'}
           {showWishlist && wishlistIds.size === 0 ? (
-            <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={() => { resetFilters(); setShowWishlist(false); }}>
+            <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={() => resetFilters(true)}>
               Browse products
             </button>
           ) : !showWishlist && selectedCategory && searchFilter ? (
-            <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={() => setSelectedCategory('')}>
+            <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={() => browseCategory('')}>
               Search all categories
             </button>
           ) : (
-            <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={resetFilters}>
+            <button type="button" className="mx-auto mt-3 block font-semibold text-blue-700 underline" onClick={() => resetFilters()}>
               Reset Filters
             </button>
           )}
@@ -414,9 +477,9 @@ export default function HomePage({
       {quizOpen && (
         <MatchQuizModal
           products={products}
-          onClose={() => setQuizOpen(false)}
+          onClose={closeQuiz}
           onViewMatch={(product) => {
-            setQuizOpen(false);
+            closeQuiz();
             viewProduct(product);
           }}
         />
