@@ -45,7 +45,7 @@ export default function NewsletterSignup({ accountEmail, notify }) {
 
     setError('');
     setSubscribedEmail(normalizedEmail);
-    notify('Subscribed to The Pitor Gazette.');
+    notify('You’ve joined The Pitor Dispatch.');
   }
 
   return (
@@ -54,12 +54,12 @@ export default function NewsletterSignup({ accountEmail, notify }) {
         <span className={styles.icon} aria-hidden="true">
           <Mail size={22} strokeWidth={1.5} />
         </span>
-        <p className={styles.eyebrow}>The Pitor Gazette</p>
-        <h2 id="newsletter-title" className={styles.heading}>Slow Living &amp; Artisan Monograph</h2>
-        <p className={styles.description}>Bi-weekly essays on studio visits, woodblock printing, natural dye houses, and first private allocations for limited seasonal releases. No marketing spam.</p>
+        <p className={styles.eyebrow}>THE PITOR DISPATCH</p>
+        <h2 id="newsletter-title" className={styles.heading}>Thoughtful Goods &amp; Early Drops</h2>
+        <p className={styles.description}>Occasional notes on newly curated everyday pieces, behind-the-scenes maker stories, and early access to small-batch restocks across India. Sent only when we have something worth sharing.</p>
         <form className={styles.form} noValidate onSubmit={subscribe}>
           <div className={styles.fields}>
-            <label htmlFor="newsletter-email" className="sr-only">Email address</label>
+            <label htmlFor="newsletter-email" className="sr-only">Email for early access</label>
             <input
               id="newsletter-email"
               ref={inputRef}
@@ -67,7 +67,7 @@ export default function NewsletterSignup({ accountEmail, notify }) {
               type="email"
               name="email"
               autoComplete="email"
-              placeholder="Enter your personal email address..."
+              placeholder="Enter your email for early access..."
               required
               value={email}
               aria-invalid={error === 'email' || undefined}
@@ -78,17 +78,17 @@ export default function NewsletterSignup({ accountEmail, notify }) {
                 setSubscribedEmail('');
               }}
             />
-            <button type="submit" className={styles.button}>Subscribe <span aria-hidden="true">→</span></button>
+            <button type="submit" className={styles.button}>Join the List <span aria-hidden="true">→</span></button>
           </div>
           {error ? (
             <p id="newsletter-error" className={styles.error} role="alert">
-              {error === 'email' ? 'Enter a valid email address.' : 'Your subscription couldn’t be saved. Check that browser storage is enabled and try again.'}
+              {error === 'email' ? 'Use a complete email address to join the Pitor Dispatch.' : 'We couldn’t save your spot. Allow browser storage and try again.'}
             </p>
           ) : showConfirmation && (
-            <p className={styles.confirmation}>Welcome to The Pitor Gazette — you're on the private allocation list.</p>
+            <p className={styles.confirmation}>You're on the Pitor Dispatch list — watch your inbox for upcoming drops.</p>
           )}
         </form>
-        <p className={styles.note}>Direct-from-studio provenance • Unsubscribe with a single click at any time</p>
+        <p className={styles.note}>Curated for Pitor members • Zero clutter, leave anytime in one click</p>
       </div>
     </section>
   );
