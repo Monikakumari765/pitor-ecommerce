@@ -1,12 +1,12 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Heart, ChevronDown, Home, ShoppingBag, User, LayoutDashboard, LogOut, Package, MapPin, Moon, Sun, List, Plus, Search } from 'lucide-react';
+import { Heart, ChevronDown, Home, ShoppingBag, User, LayoutDashboard, LogOut, Package, MapPin, Moon, Sun, List, Plus, Search, Link2 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { useColorTheme } from '../hooks/useColorTheme';
 
 const menuItem = 'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-cream';
 
-function AccountMenu({ mobile = false, onLogout, onRequestProduct }) {
+function AccountMenu({ mobile = false, onLogout, onRequestProduct, onConnectGoogle }) {
   const { user, authLoading, isAuthenticated } = useAuth();
   const [open, setOpen] = useState(false);
   const menu = useRef(null);
@@ -74,6 +74,11 @@ function AccountMenu({ mobile = false, onLogout, onRequestProduct }) {
           <Link to="/account/orders" aria-current={location.pathname === '/account/orders' ? 'page' : undefined} onClick={() => setOpen(false)} className={menuItem}><Package className="size-4 shrink-0" aria-hidden="true" /> My Orders</Link>
           <Link to="/?wishlist=1#catalog" onClick={() => setOpen(false)} className={menuItem}><Heart className="size-4 shrink-0" aria-hidden="true" /> Wishlist</Link>
           <Link to="/account/product-requests" onClick={() => setOpen(false)} className={menuItem}><List className="size-4 shrink-0" aria-hidden="true" /> My Product Requests</Link>
+          {isAuthenticated && user.provider === 'password' && onConnectGoogle && (
+            <button type="button" onClick={() => { setOpen(false); void onConnectGoogle(location.pathname + location.search + location.hash); }} className={menuItem}>
+              <Link2 className="size-4 shrink-0" aria-hidden="true" /> Connect Google
+            </button>
+          )}
           <button type="button" aria-haspopup="dialog" onClick={() => {
             setOpen(false);
             trigger.current?.focus();
@@ -93,11 +98,12 @@ export default function Navbar({
   onChooseLocation,
   onOpenCart,
   onRequestProduct,
+  onConnectGoogle,
 }) {
   const location = useLocation();
   const { user, isAuthenticated } = useAuth();
   const { isDark, toggleTheme } = useColorTheme();
-  const accountProps = { onLogout, onRequestProduct };
+  const accountProps = { onLogout, onRequestProduct, onConnectGoogle };
   const cartLabel = `Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`;
   const displayedCount = cartCount > 99 ? '99+' : cartCount;
   const searchActive = location.pathname === '/' && location.hash === '#store-search';

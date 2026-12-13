@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
+	"pitor/backend/internal/middleware"
 )
 
 type AuthHandlers struct {
@@ -51,6 +52,7 @@ func (handlers *AuthHandlers) RegisterRoutes(router gin.IRouter) {
 	api.POST("/register", handlers.Register)
 	api.POST("/login", handlers.Login)
 	api.POST("/firebase", handlers.FirebaseLogin)
+	api.POST("/firebase/link", middleware.AuthRequired(), handlers.LinkFirebaseAccount)
 }
 
 func (handlers *AuthHandlers) Register(c *gin.Context) {
@@ -109,8 +111,8 @@ func (handlers *AuthHandlers) Login(c *gin.Context) {
 	var user AuthUser
 	var passwordHash string
 	err := handlers.pool.QueryRow(c.Request.Context(),
-		`SELECT id, name, email, role, password_hash FROM users WHERE email = $1`, email,
-	).Scan(&user.ID, &user.Name, &user.Email, &user.Role, &passwordHash)
+		`SELECT id, name, email, role, password_hash, COALESCE(photo_url, '') FROM users WHERE email = $1`, email,
+	).Scan(&user.ID, &user.Name, &user.Email, &user.Role, &passwordHash, &user.PhotoURL)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(request.Password)) != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid email or password"})
 		return

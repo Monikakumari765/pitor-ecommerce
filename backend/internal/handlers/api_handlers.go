@@ -713,7 +713,7 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "customer_email must be a valid email address"})
 		return
 	}
-	if !strings.EqualFold(email.Address, accountEmail) {
+	if !strings.EqualFold(email.Address, strings.TrimSpace(accountEmail)) {
 		c.JSON(400, gin.H{"error": "customer_email must match the signed-in account"})
 		return
 	}

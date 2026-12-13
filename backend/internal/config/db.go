@@ -98,6 +98,7 @@ func runMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 		"012_catalog_sample_ratings.sql",
 		"013_catalog_review_profiles.sql",
 		"014_checkout_payment_methods.sql",
+		"015_google_profile_photo.sql",
 	} {
 		if err := runMigration(ctx, pool, migration); err != nil {
 			return err

@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './auth/AuthContext';
+import { firebaseAuth } from './auth/firebase';
 import Toast from './components/Toast';
 import RequireSignIn from './components/RequireSignIn';
 import { useCart } from './hooks/useCart';
@@ -31,15 +32,38 @@ const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const StoreInfoPage = lazy(() => import('./pages/store/StoreInfoPage'));
 const emptyProducts = [];
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+
+  useLayoutEffect(() => {
+    const previous = window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
+    return () => { window.history.scrollRestoration = previous; };
+  }, []);
+
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [pathname]);
+
+  return null;
+}
+
 function App() {
   const {
     user, authLoading, isAuthenticated,
-    logout,
+    logout, signInWithGoogle, googleSyncError, retryGoogleSync, googleRedirect, clearGoogleRedirect,
   } = useAuth();
   const authReady = !authLoading;
   const authUser = isAuthenticated ? user : null;
   const accountAccess = { authLoading, isAuthenticated };
   const [toast, notify] = useToast();
+  useEffect(() => {
+    if (authLoading || !googleRedirect?.linkGoogle) return;
+    notify(googleRedirect.user
+      ? 'Google is connected to your Pitor account.'
+      : googleRedirect.error?.response?.data?.error || 'Could not connect Google. Try again.');
+    clearGoogleRedirect();
+  }, [authLoading, clearGoogleRedirect, googleRedirect, notify]);
   const deliveryAccount = deliveryStorageScope(authUser, authReady);
   const [delivery, selectDeliveryZone] = useDeliveryZone(deliveryAccount);
   const addressBook = useSavedDeliveryAddresses(deliveryAccount);
@@ -147,8 +171,18 @@ function App() {
     }
   }
 
+  async function connectGoogle(destination) {
+    try {
+      if (await signInWithGoogle(destination, true)) notify('Google is connected to your Pitor account.');
+    } catch (error) {
+      notify(error.response?.data?.error || (error.code === 'auth/popup-closed-by-user'
+        ? 'Google connection was cancelled.' : 'Could not connect Google. Try again.'));
+    }
+  }
+
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <Navbar
         cartCount={cartCount}
         deliveryZone={deliveryZone}
@@ -156,7 +190,14 @@ function App() {
         onOpenCart={() => setShopDialog('cart')}
         onRequestProduct={openProductRequest}
         onLogout={handleLogout}
+        onConnectGoogle={firebaseAuth ? connectGoogle : undefined}
       />
+      {authUser?.provider === 'google' && googleSyncError && (
+        <div role="status" className="mx-auto mt-4 flex max-w-7xl flex-wrap items-center gap-3 px-4 text-sm text-stone-700">
+          <p>{googleSyncError.message}</p>
+          {!googleSyncError.linkRequired && <button type="button" onClick={retryGoogleSync} className="font-semibold text-forest underline">Retry sync</button>}
+        </div>
+      )}
       {isChoosingLocation && (
         <DeliveryLocationModal
           key={deliveryAccount}

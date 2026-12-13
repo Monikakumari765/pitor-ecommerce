@@ -65,7 +65,7 @@ export default function CartPage({ cart = [], bundles, updateQuantity, removeFro
           <OrderTotals subtotal={subtotal} bundleSavings={bundleSavings} shippingFee={shippingFee} total={payable} />
           {cart.length > 0 && (
             <OrderActionBar total={payable}>
-              <Link to="/checkout" className="flex min-h-11 w-full items-center justify-center rounded-lg bg-forest px-2 py-2.5 text-center text-sm font-semibold text-white hover:bg-forest-hover sm:text-base">
+              <Link to="/checkout" onClick={() => window.scrollTo(0, 0)} className="flex min-h-11 w-full items-center justify-center rounded-lg bg-forest px-2 py-2.5 text-center text-sm font-semibold text-white hover:bg-forest-hover sm:text-base">
                 Proceed to Checkout
               </Link>
             </OrderActionBar>

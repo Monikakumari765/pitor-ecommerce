@@ -8,16 +8,19 @@ const googleRedirectKey = 'pitor_google_redirect';
 
 function readGoogleRedirect() {
   try {
-    return firebaseAuth ? sessionStorage.getItem(googleRedirectKey) : null;
+    const saved = firebaseAuth ? sessionStorage.getItem(googleRedirectKey) : null;
+    if (saved === null) return null;
+    if (!saved.startsWith('{')) return { destination: saved };
+    return JSON.parse(saved);
   } catch {
     return null;
   }
 }
 
-function writeGoogleRedirect(destination) {
+function writeGoogleRedirect(attempt) {
   try {
-    if (destination === null) sessionStorage.removeItem(googleRedirectKey);
-    else sessionStorage.setItem(googleRedirectKey, destination);
+    if (attempt === null) sessionStorage.removeItem(googleRedirectKey);
+    else sessionStorage.setItem(googleRedirectKey, JSON.stringify(attempt));
   } catch {
     // Firebase handles redirect persistence. This marker only preserves the destination.
   }
@@ -35,34 +38,68 @@ function googleProfile(user) {
   };
 }
 
+function mergeGoogleSession(profile, { token, user }) {
+  return {
+    ...profile,
+    id: user.id,
+    role: user.role,
+    email: user.email?.trim() || profile.email,
+    displayName: user.name || profile.displayName,
+    photoURL: user.photoURL || profile.photoURL,
+    pitorToken: token,
+  };
+}
+
 export function useAuthSession() {
   const [user, setUser] = useState(readAuthSession);
   const [waitingForFirebase, setWaitingForFirebase] = useState(true);
-  const [redirectDestination] = useState(readGoogleRedirect);
+  const [redirectAttempt] = useState(readGoogleRedirect);
   const [checkingGoogleRedirect, setCheckingGoogleRedirect] = useState(Boolean(firebaseAuth));
   const [googleRedirect, setGoogleRedirect] = useState(null);
+  const [googleSyncError, setGoogleSyncError] = useState(null);
+  const [syncAttempt, setSyncAttempt] = useState(0);
   const clearGoogleRedirect = useCallback(() => setGoogleRedirect(null), []);
   const redirectResult = useRef(null);
   const interactive = useRef(false);
+  const justLinked = useRef(null);
 
   const authLoading = waitingForFirebase || checkingGoogleRedirect;
   const isAuthenticated = Boolean(user) && !authLoading;
 
-  const acceptGoogleUser = useCallback((firebaseUser) => {
+  const acceptGoogleUser = useCallback((firebaseUser, linkedSession, idToken) => {
     const cached = readAuthSession();
     const matchingProfile = cached?.provider === 'google' && cached.uid === firebaseUser.uid ? cached : null;
-    const profile = {
+    const google = {
       ...googleProfile(firebaseUser),
       id: matchingProfile?.id,
       role: matchingProfile?.role ?? 'CUSTOMER',
-      token: matchingProfile?.token ?? null,
+      token: idToken ?? matchingProfile?.token ?? null,
+      pitorToken: matchingProfile?.pitorToken,
+      displayName: matchingProfile?.displayName || firebaseUser.displayName || firebaseUser.email,
+      photoURL: matchingProfile?.photoURL || firebaseUser.photoURL || null,
     };
+    const profile = linkedSession ? mergeGoogleSession(google, linkedSession) : google;
+    if (linkedSession) justLinked.current = firebaseUser.uid;
     saveAuthSession(profile);
-    setUser((current) => current?.provider === 'google' && current.uid === profile.uid && current.id
-      ? { ...profile, id: current.id, role: current.role }
-      : profile);
+    setUser(profile);
+    setGoogleSyncError(null);
     return profile;
   }, []);
+
+  const finishGoogleSignIn = useCallback(async (firebaseUser, linkGoogle, signal) => {
+    if (!linkGoogle) return acceptGoogleUser(firebaseUser);
+    const passwordSession = readAuthSession();
+    try {
+      if (passwordSession?.provider !== 'password') throw new Error('Open your Pitor account before connecting Google.');
+      const idToken = await firebaseUser.getIdToken();
+      const session = await fetchGoogleAccount(idToken, { signal, pitorToken: passwordSession.token });
+      if (signal?.aborted || firebaseAuth.currentUser?.uid !== firebaseUser.uid) return null;
+      return acceptGoogleUser(firebaseUser, session, idToken);
+    } catch (error) {
+      if (!signal?.aborted && firebaseAuth.currentUser?.uid === firebaseUser.uid) await signOut(firebaseAuth);
+      throw error;
+    }
+  }, [acceptGoogleUser]);
 
   useEffect(() => {
     if (!firebaseAuth) return;
@@ -73,12 +110,12 @@ export function useAuthSession() {
         // Reuse the result if React restarts the effect during development.
         redirectResult.current ??= firebasePersistenceReady.then(() => getRedirectResult(firebaseAuth));
         const result = await redirectResult.current;
-        const firebaseUser = result?.user ?? (redirectDestination !== null ? firebaseAuth.currentUser : null);
+        const firebaseUser = result?.user ?? (redirectAttempt !== null ? firebaseAuth.currentUser : null);
         if (controller.signal.aborted || interactive.current) return;
         if (firebaseUser) {
-          const profile = acceptGoogleUser(firebaseUser);
-          setGoogleRedirect({ user: profile, destination: redirectDestination ?? undefined });
-        } else if (redirectDestination !== null) {
+          const profile = await finishGoogleSignIn(firebaseUser, redirectAttempt?.linkGoogle, controller.signal);
+          if (profile) setGoogleRedirect({ user: profile, destination: redirectAttempt?.destination, linkGoogle: redirectAttempt?.linkGoogle });
+        } else if (redirectAttempt !== null) {
           const error = { code: 'auth/redirect-result-missing', message: 'Firebase returned no Google redirect result.' };
           console.error('Google Sign-In Error:', error.code, error.message);
           setGoogleRedirect({ error });
@@ -86,10 +123,10 @@ export function useAuthSession() {
       } catch (error) {
         if (controller.signal.aborted) return;
         console.error('Google Sign-In Error:', error.code, error.message);
-        setGoogleRedirect({ error });
+        setGoogleRedirect({ error, linkGoogle: redirectAttempt?.linkGoogle });
       } finally {
         if (!controller.signal.aborted) {
-          if (redirectDestination !== null) writeGoogleRedirect(null);
+          if (redirectAttempt !== null) writeGoogleRedirect(null);
           setCheckingGoogleRedirect(false);
         }
       }
@@ -97,7 +134,7 @@ export function useAuthSession() {
 
     void completeRedirect();
     return () => controller.abort();
-  }, [acceptGoogleUser, redirectDestination]);
+  }, [finishGoogleSignIn, redirectAttempt]);
 
   useEffect(() => {
     function restorePassword() {
@@ -126,6 +163,7 @@ export function useAuthSession() {
         if (firebaseUser) {
           acceptGoogleUser(firebaseUser);
         } else {
+          justLinked.current = null;
           if (readAuthSession()?.provider === 'google') clearAuthSession();
           restorePassword();
         }
@@ -137,7 +175,7 @@ export function useAuthSession() {
   const googleUID = user?.provider === 'google' ? user.uid : null;
   useEffect(() => {
     const firebaseUser = firebaseAuth?.currentUser;
-    if (authLoading || !googleUID || firebaseUser?.uid !== googleUID) return undefined;
+    if (authLoading || !googleUID || firebaseUser?.uid !== googleUID || justLinked.current === googleUID) return undefined;
 
     // Existing features such as review editing can use the numeric account ID when available.
     const controller = new AbortController();
@@ -145,22 +183,30 @@ export function useAuthSession() {
       .then((token) => {
         if (controller.signal.aborted || firebaseAuth.currentUser?.uid !== googleUID) return null;
         saveFirebaseSessionToken(googleUID, token);
-        return fetchGoogleAccount(token, controller.signal);
+        return fetchGoogleAccount(token, { signal: controller.signal });
       })
-      .then((account) => {
-        if (controller.signal.aborted || !(account?.id > 0) || firebaseAuth.currentUser?.uid !== googleUID) return;
+      .then((session) => {
+        if (controller.signal.aborted || !session || firebaseAuth.currentUser?.uid !== googleUID) return;
         const current = readAuthSession();
         if (current?.provider !== 'google' || current.uid !== googleUID) return;
-        const profile = { ...current, id: account.id, role: account.role };
+        const profile = mergeGoogleSession(current, session);
         saveAuthSession(profile);
         setUser(profile);
+        setGoogleSyncError(null);
       })
-      .catch(() => {});
+      .catch((error) => {
+        if (controller.signal.aborted || firebaseAuth.currentUser?.uid !== googleUID) return;
+        setGoogleSyncError({
+          linkRequired: error.response?.data?.code === 'GOOGLE_LINK_REQUIRED',
+          message: error.response?.data?.error || 'Could not sync your Pitor account.',
+        });
+      });
     return () => controller.abort();
-  }, [authLoading, googleUID]);
+  }, [authLoading, googleUID, syncAttempt]);
 
-  async function signInWithGoogle(destination) {
+  async function signInWithGoogle(destination, linkGoogle = false) {
     if (!firebaseAuth) throw new Error('Google sign-in is not configured.');
+    if (interactive.current) throw new Error('Google sign-in is already in progress.');
     interactive.current = true;
     try {
       let firebaseUser;
@@ -169,7 +215,7 @@ export function useAuthSession() {
       } catch (error) {
         if (error.code !== 'auth/popup-blocked') throw error;
         console.error('Google Sign-In Error:', error.code, error.message);
-        writeGoogleRedirect(typeof destination === 'string' ? destination : '');
+        writeGoogleRedirect({ destination: destination || '/', linkGoogle });
         try {
           await signInWithRedirect(firebaseAuth, googleProvider);
         } catch (redirectError) {
@@ -178,7 +224,7 @@ export function useAuthSession() {
         }
         return null;
       }
-      return acceptGoogleUser(firebaseUser);
+      return await finishGoogleSignIn(firebaseUser, linkGoogle);
     } finally {
       interactive.current = false;
     }
@@ -188,7 +234,9 @@ export function useAuthSession() {
     if (firebaseAuth?.currentUser) await signOut(firebaseAuth);
     const account = passwordSession(session.user, session.token);
     saveAuthSession(account);
+    justLinked.current = null;
     setUser(account);
+    setGoogleSyncError(null);
     return account;
   }
 
@@ -202,7 +250,9 @@ export function useAuthSession() {
         }
       }
       clearAuthSession();
+      justLinked.current = null;
       setGoogleRedirect(null);
+      setGoogleSyncError(null);
       setUser(null);
     } finally {
       interactive.current = false;
@@ -212,5 +262,7 @@ export function useAuthSession() {
   return {
     user, authLoading, isAuthenticated,
     googleRedirect, checkingGoogleRedirect, clearGoogleRedirect, signInWithGoogle, signInWithPitor, logout,
+    googleSyncError,
+    retryGoogleSync: () => { setGoogleSyncError(null); setSyncAttempt((attempt) => attempt + 1); },
   };
 }

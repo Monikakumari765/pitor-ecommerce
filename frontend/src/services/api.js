@@ -202,9 +202,18 @@ export async function saveAddress(address) {
   return data;
 }
 
-export async function fetchGoogleAccount(idToken, signal) {
-  const { data } = await api.post('/auth/firebase', { idToken }, { signal, timeout: 10_000, skipAccount: true });
-  return data.user;
+export async function fetchGoogleAccount(idToken, { signal, pitorToken } = {}) {
+  const endpoint = pitorToken ? '/auth/firebase/link' : '/auth/firebase';
+  const { data } = await api.post(endpoint, { idToken }, {
+    signal,
+    timeout: 10_000,
+    skipAccount: true,
+    headers: pitorToken ? { Authorization: `Bearer ${pitorToken}` } : undefined,
+  });
+  if (!(data?.user?.id > 0) || typeof data.token !== 'string' || !data.token) {
+    throw new Error('Invalid Pitor session response.');
+  }
+  return data;
 }
 
 function productRequestOptions({ browserKey, accountScope }) {

@@ -144,11 +144,12 @@ func run() error {
 func limitAPIRoutes() gin.HandlerFunc {
 	standard := middleware.RateLimitMiddleware(60.0/60, 60)
 	strict := map[string]gin.HandlerFunc{
-		"/api/auth/login":       middleware.RateLimitMiddleware(5.0/60, 5),
-		"/api/auth/register":    middleware.RateLimitMiddleware(5.0/60, 5),
-		"/api/auth/firebase":    middleware.RateLimitMiddleware(5.0/60, 5),
-		"/api/orders":           middleware.RateLimitMiddleware(5.0/60, 5),
-		"/api/product-requests": middleware.RateLimitMiddleware(10.0/60, 10),
+		"/api/auth/login":         middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/auth/register":      middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/auth/firebase":      middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/auth/firebase/link": middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/orders":             middleware.RateLimitMiddleware(5.0/60, 5),
+		"/api/product-requests":   middleware.RateLimitMiddleware(10.0/60, 10),
 	}
 	return func(c *gin.Context) {
 		path := c.FullPath()

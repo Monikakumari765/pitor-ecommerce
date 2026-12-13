@@ -71,7 +71,16 @@ export default function QuickCartDrawer({ cart, bundles, deliveryZone, products,
               {isCheckingOut ? (
                 <button type="button" onClick={onClose} className="block w-full rounded-lg bg-forest px-4 py-3 font-semibold text-white hover:bg-forest-hover">Return to checkout</button>
               ) : (
-                <Link to="/checkout" onClick={onClose} className="block rounded-lg bg-forest px-4 py-3 text-center font-semibold text-white hover:bg-forest-hover">Proceed to Checkout</Link>
+                <Link
+                  to="/checkout"
+                  onClick={() => {
+                    window.scrollTo(0, 0);
+                    onClose();
+                  }}
+                  className="block rounded-lg bg-forest px-4 py-3 text-center font-semibold text-white hover:bg-forest-hover"
+                >
+                  Proceed to Checkout
+                </Link>
               )}
               <Link to="/cart" onClick={onClose} className="mt-3 block text-center text-sm font-semibold text-forest underline">View full cart</Link>
             </div>
