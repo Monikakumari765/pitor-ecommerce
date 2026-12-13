@@ -33,13 +33,12 @@ const emptyProducts = [];
 
 function App() {
   const {
-    user: authUser, ready: authReady, googleProfile, googleSyncError, retryGoogleSync,
+    user: authUser, ready: authReady,
     googleRedirect, checkingGoogleRedirect, clearGoogleRedirect, signInWithGoogle, signInWithPitor, logout,
   } = useAuthSession();
-  const displayUser = authUser || googleProfile;
-  const accountAccess = { user: authUser, ready: authReady, googleProfile, googleSyncError, retryGoogleSync };
+  const accountAccess = { user: authUser, ready: authReady };
   const [toast, notify] = useToast();
-  const deliveryAccount = deliveryStorageScope(displayUser, authReady);
+  const deliveryAccount = deliveryStorageScope(authUser, authReady);
   const [delivery, selectDeliveryZone] = useDeliveryZone(deliveryAccount);
   const addressBook = useSavedDeliveryAddresses(deliveryAccount);
   const deliveryZone = delivery.zone;
@@ -154,7 +153,7 @@ function App() {
         onChooseLocation={() => setShopDialog('location')}
         onOpenCart={() => setShopDialog('cart')}
         onRequestProduct={openProductRequest}
-        authUser={displayUser}
+        authUser={authUser}
         authReady={authReady}
         onLogout={handleLogout}
       />
@@ -183,7 +182,7 @@ function App() {
         <ProductRequestModal
           key={deliveryAccount}
           prefill={requestPrefill}
-          accountEmail={displayUser?.email}
+          accountEmail={authUser?.email}
           onClose={() => setShopDialog(null)}
           submitRequest={productRequests.submit}
           requests={productRequests.requests}
@@ -222,7 +221,7 @@ function App() {
           path="/"
           element={
             <HomePage
-              key={authUser?.id ?? 'guest'}
+              key={authUser?.uid ?? authUser?.id ?? 'guest'}
               authUser={authUser}
               notify={notify}
               toast={toast}
@@ -272,8 +271,8 @@ function App() {
           path="/checkout"
           element={
             <CheckoutPage
-              authUser={displayUser}
-              pitorSessionReady={Boolean(authUser)}
+              authUser={authUser}
+              accountScope={deliveryAccount}
               deliveryZone={deliveryZone}
               localDeliveryAddresses={addressBook.addresses}
               cart={cart}
@@ -286,12 +285,12 @@ function App() {
         <Route
           path="/order-confirmation/:orderId"
           element={
-            <OrderConfirmationPage email={displayUser?.email} authReady={authReady} pitorSessionReady={Boolean(authUser)} />
+            <OrderConfirmationPage user={authUser} authReady={authReady} />
           }
         />
         <Route path="/account/orders" element={
-          <RequireSignIn {...accountAccess} allowGoogleProfile>
-            <MyOrdersPage key={displayUser?.email} email={displayUser?.email} pitorSessionReady={Boolean(authUser)} refreshData={refreshData} />
+          <RequireSignIn {...accountAccess}>
+            <MyOrdersPage key={deliveryAccount} user={authUser} refreshData={refreshData} />
             </RequireSignIn>
         } />
         <Route path="/orders" element={<Navigate to="/account/orders" replace />} />
@@ -336,7 +335,7 @@ function App() {
           />
         } />
       </Routes>
-      <NewsletterSignup accountEmail={displayUser?.email} notify={notify} />
+      <NewsletterSignup accountEmail={authUser?.email} notify={notify} />
       <StoreFooter onRequestProduct={openProductRequest} />
       {!shopDialog && <Toast message={toast} aboveNavigation />}
     </BrowserRouter>

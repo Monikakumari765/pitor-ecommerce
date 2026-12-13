@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createProductRequest, fetchProductRequests } from '../services/api';
-import { deliveryStorageScope, readDeliveryStorage, writeDeliveryStorage } from '../utils/deliveryLocation';
+import { readDeliveryStorage, writeDeliveryStorage } from '../utils/deliveryLocation';
 
 const browserKeyStorage = 'pitor_product_requests_browser_key';
 
@@ -22,12 +22,7 @@ export function useProductRequests(scope, accountReady) {
   const requests = snapshots[storageKey] ?? initial;
 
   const getIdentity = useCallback(() => {
-    if (scope !== 'guest') {
-      const user = readDeliveryStorage('pitor_user', null);
-      const token = localStorage.getItem('pitor_token');
-      if (!token || deliveryStorageScope(user, true) !== scope) throw new Error('Your account is no longer connected.');
-      return { token };
-    }
+    if (scope !== 'guest') return { accountScope: scope };
     if (!browserKey.current) {
       const savedKey = readDeliveryStorage(browserKeyStorage, '');
       browserKey.current = typeof savedKey === 'string' && /^[a-f0-9]{64}$/.test(savedKey)
@@ -35,7 +30,7 @@ export function useProductRequests(scope, accountReady) {
         : Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, '0')).join('');
       writeDeliveryStorage(browserKeyStorage, browserKey.current);
     }
-    return { browserKey: browserKey.current };
+    return { accountScope: scope, browserKey: browserKey.current };
   }, [scope]);
 
   const remember = useCallback((updates, requireStorage = false) => {

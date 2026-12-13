@@ -69,7 +69,7 @@ function AccountMenu({ user, ready, mobile = false, onLogout, onRequestProduct }
         <div id={id} className={`store-account-menu absolute w-52 max-w-[calc(100vw-2rem)] rounded-store border border-warm bg-paper p-1.5 text-sm text-ink shadow-md ${mobile ? 'right-0 bottom-full mb-2' : 'top-full right-0 mt-2'}`}>
           <p className="truncate px-3 py-2 text-xs font-semibold text-stone-600">{name}</p>
           {mobile && user.role === 'ADMIN' && <Link to="/admin" onClick={() => setOpen(false)} className={menuItem}><LayoutDashboard className="size-4 shrink-0" aria-hidden="true" /> Admin dashboard</Link>}
-          <Link to="/orders" onClick={() => setOpen(false)} className={menuItem}><Package className="size-4 shrink-0" aria-hidden="true" /> My Orders</Link>
+          <Link to="/account/orders" aria-current={location.pathname === '/account/orders' ? 'page' : undefined} onClick={() => setOpen(false)} className={menuItem}><Package className="size-4 shrink-0" aria-hidden="true" /> My Orders</Link>
           <Link to="/?wishlist=1#catalog" onClick={() => setOpen(false)} className={menuItem}><Heart className="size-4 shrink-0" aria-hidden="true" /> Wishlist</Link>
           <Link to="/account/product-requests" onClick={() => setOpen(false)} className={menuItem}><List className="size-4 shrink-0" aria-hidden="true" /> My Product Requests</Link>
           <button type="button" aria-haspopup="dialog" onClick={() => {

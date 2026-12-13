@@ -89,7 +89,9 @@ func run() error {
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "database": "connected"})
 	})
 
-	handlers.NewAuthHandlers(pool).RegisterRoutes(router)
+	authHandlers := handlers.NewAuthHandlers(pool)
+	router.Use(middleware.WithFirebaseAuth(authHandlers.AuthenticateFirebaseBearer))
+	authHandlers.RegisterRoutes(router)
 	eventBroker := services.NewEventBroker()
 	handlers.NewSocialHandlers(pool).RegisterRoutes(router)
 	handlers.NewDeliveryHandlers(pool).RegisterRoutes(router)

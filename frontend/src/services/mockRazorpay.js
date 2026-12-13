@@ -4,16 +4,16 @@ import { recordCheckoutOrder, saveCheckoutOrder } from '../utils/checkoutOrders'
 const paymentMethods = new Set(['upi', 'card', 'netbanking']);
 
 // Razorpay amounts are in paise.
-export function createMockOrder({ amount, currency = 'INR', customer, items, address }) {
+export function createMockOrder({ amount, currency = 'INR', customer, items, address, accountScope }) {
   if (!Number.isSafeInteger(amount) || amount < 0 || currency !== 'INR') {
     throw new Error('Invalid mock order amount.');
   }
 
   const suffix = crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, '0').toUpperCase();
   const registrationDetails = { razorpay_order_id: `order_Pitor${Date.now()}_${suffix}`, amount, currency };
-  const registration = requestMockOrder(registrationDetails).catch(() => null);
+  const registration = requestMockOrder(registrationDetails, accountScope).catch(() => null);
 
-  return { ...registrationDetails, customer, items, address, mode: 'mock', registration };
+  return { ...registrationDetails, customer, items, address, mode: 'mock', registration, accountScope };
 }
 
 async function syncMockPayment(order, gateway, orderPayload) {
@@ -37,7 +37,7 @@ async function syncMockPayment(order, gateway, orderPayload) {
         currency: gateway.currency,
         registration: registration.registration,
       },
-    }, order.id);
+    }, order.id, { accountScope: gateway.accountScope });
     if (remote?.id != null && remote.razorpay_order_id === order.razorpay_order_id &&
         remote.razorpay_payment_id === order.razorpay_payment_id) {
       saveCheckoutOrder({ ...order, server_order_id: remote.id });

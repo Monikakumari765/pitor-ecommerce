@@ -36,7 +36,7 @@ export default function CheckoutPage({
   cart = [],
   bundles,
   authUser,
-  pitorSessionReady,
+  accountScope,
   deliveryZone,
   localDeliveryAddresses = [],
   clearCart,
@@ -55,7 +55,8 @@ export default function CheckoutPage({
   const [fieldErrors, setFieldErrors] = useState({});
   const fullName = shippingAddress.fullName ?? (authUser?.displayName || authUser?.name || '');
   const email = shippingAddress.email ?? (authUser?.email || '');
-  const addressAccount = pitorSessionReady ? authUser?.email : null;
+  const isAuthenticated = Boolean(authUser);
+  const addressAccount = authUser?.email;
   const [savedAddressBook, setSavedAddressBook] = useState(null);
   const activeAddressBook = addressAccount && savedAddressBook?.email === addressAccount ? savedAddressBook : null;
   const savedAddresses = activeAddressBook?.addresses ?? [];
@@ -200,7 +201,7 @@ export default function CheckoutPage({
   const promoNeedsApplying = Boolean(promoCode.trim() && !appliedCoupon);
 
   const applyPromo = async () => {
-    if (!pitorSessionReady || !promoCode.trim() || isApplyingPromo || isSubmitting) return;
+    if (!isAuthenticated || !promoCode.trim() || isApplyingPromo || isSubmitting) return;
     setIsApplyingPromo(true);
     setPromoError('');
     try {
@@ -230,7 +231,7 @@ export default function CheckoutPage({
 
   async function syncCashOnDeliveryOrder(order, payload) {
     try {
-      const remoteOrder = await createOrder(payload, order.id);
+      const remoteOrder = await createOrder(payload, order.id, { accountScope: accountScope || 'guest' });
       if (remoteOrder?.status === 'CONFIRMED' && remoteOrder.id != null) {
         saveCheckoutOrder({ ...order, server_order_id: remoteOrder.id });
       }
@@ -285,7 +286,11 @@ export default function CheckoutPage({
     setPaymentError('');
     try {
       const customer = { name: shipping.fullName, email: shipping.email, phone: shipping.phone.trim() };
-      const address = { address: shipping.address.trim(), city: shipping.city.trim(), postal_code: postalCode, phone: customer.phone };
+      const ownerEmail = authUser?.email || customer.email;
+      const address = {
+        address: shipping.address.trim(), city: shipping.city.trim(), postal_code: postalCode, phone: customer.phone,
+        email: customer.email.toLowerCase() !== ownerEmail.toLowerCase() ? customer.email : undefined,
+      };
       const items = cart.map((item) => ({
         product_id: item.id,
         product_name: item.name,
@@ -297,10 +302,11 @@ export default function CheckoutPage({
       const delivery = checkoutDelivery?.available ? checkoutDelivery : getDeliveryEstimate(address.city);
       const orderDetails = {
         local_only: true,
-        guest_checkout: !authUser?.email || authUser.email.toLowerCase() !== customer.email.toLowerCase(),
+        guest_checkout: !isAuthenticated,
         items,
         customer_name: customer.name,
-        customer_email: customer.email,
+        customer_email: ownerEmail,
+        firebaseUid: authUser?.uid,
         delivery_address: address,
         delivery_eta: delivery.expressAvailable ? expressDeliveryWindow : standardDeliveryWindow,
         delivery_tier: delivery.badge,
@@ -311,7 +317,8 @@ export default function CheckoutPage({
         coupon_code: appliedCoupon?.code,
         bundle_product_ids: bundles?.length ? bundles : undefined,
         customer_name: customer.name,
-        customer_email: customer.email,
+        customer_email: ownerEmail,
+        firebaseUid: authUser?.uid,
         shipping_address: address,
         delivery_eta: orderDetails.delivery_eta,
         items: items.map(({ product_id, quantity }) => ({ product_id, quantity })),
@@ -327,7 +334,9 @@ export default function CheckoutPage({
         completeOrder(order);
         void syncCashOnDeliveryOrder(order, { ...orderPayload, payment_method: 'cod' });
       } else {
-        const gateway = createMockOrder({ amount: Math.round(total * 100), customer, items, address });
+        const gateway = createMockOrder({
+          amount: Math.round(total * 100), customer, items, address, accountScope: accountScope || 'guest',
+        });
         setMockCheckout({ gateway, orderPayload, order: { ...orderDetails, id: gateway.razorpay_order_id } });
       }
     } catch (error) {
@@ -489,7 +498,7 @@ export default function CheckoutPage({
                 maxLength={50}
                 autoCapitalize="characters"
                 spellCheck={false}
-                disabled={!pitorSessionReady || isApplyingPromo || isSubmitting}
+                disabled={!isAuthenticated || isApplyingPromo || isSubmitting}
                 onChange={(event) => {
                   setPromoCode(event.target.value);
                   setCouponQuote(null);
@@ -505,7 +514,7 @@ export default function CheckoutPage({
               />
               <button
                 type="button"
-                disabled={!pitorSessionReady || isApplyingPromo || isSubmitting || !promoCode.trim() || Boolean(appliedCoupon)}
+                disabled={!isAuthenticated || isApplyingPromo || isSubmitting || !promoCode.trim() || Boolean(appliedCoupon)}
                 onClick={() => void applyPromo()}
                 className="shrink-0 rounded-lg border border-blue-200 px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50 sm:px-4"
               >

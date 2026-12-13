@@ -9,24 +9,97 @@ function storedOrders() {
   }
 }
 
-export function readCheckoutOrders(email) {
-  return email ? storedOrders().filter((order) =>
-    typeof order?.customer_email === 'string' && order.customer_email.toLowerCase() === email.toLowerCase()
-  ) : [];
+export function matchesCheckoutAccount(order, user) {
+  if (!order || !user) return false;
+  if (order.firebaseUid) return order.firebaseUid === user.uid;
+  return Boolean(user.email && typeof order.customer_email === 'string' &&
+    order.customer_email.toLowerCase() === user.email.toLowerCase());
 }
 
-export function readCheckoutConfirmation(id, email) {
+export function readCheckoutOrders(user) {
+  return user ? storedOrders().filter((order) => matchesCheckoutAccount(order, user)) : [];
+}
+
+export function checkoutOrderId(order) {
+  return order.order_id || order.razorpay_order_id ||
+    (order.idempotency_key?.startsWith('order_Pitor') ? order.idempotency_key : order.id);
+}
+
+function orderIdentifiers(order) {
+  return [order.order_id, order.razorpay_order_id, order.idempotency_key, order.server_order_id, order.id]
+    .filter((id) => id != null && id !== '')
+    .map(String);
+}
+
+export function mergeCheckoutOrders(localOrders, remoteOrders = []) {
+  const localById = new Map();
+  for (const order of localOrders) {
+    for (const id of orderIdentifiers(order)) {
+      if (!localById.has(id)) localById.set(id, order);
+    }
+  }
+
+  const seen = new Set();
+  const merged = [];
+  for (const remote of remoteOrders) {
+    const remoteIds = orderIdentifiers(remote);
+    const cached = remoteIds.map((id) => localById.get(id)).find(Boolean);
+    const ids = cached ? [...remoteIds, ...orderIdentifiers(cached)] : remoteIds;
+    const duplicate = ids.some((id) => seen.has(id));
+    ids.forEach((id) => seen.add(id));
+    if (!duplicate) {
+      merged.push({
+        ...cached,
+        ...remote,
+        order_id: remote.order_id || remote.razorpay_order_id || (cached && checkoutOrderId(cached)) || checkoutOrderId(remote),
+        delivery_eta: remote.delivery_eta || cached?.delivery_eta,
+        local_only: false,
+      });
+    }
+  }
+  for (const local of localOrders) {
+    const ids = orderIdentifiers(local);
+    const duplicate = ids.some((id) => seen.has(id));
+    ids.forEach((id) => seen.add(id));
+    if (ids.length && !duplicate) merged.push({ ...local, local_only: true });
+  }
+  return merged.sort((left, right) => (Date.parse(right.created_at) || 0) - (Date.parse(left.created_at) || 0));
+}
+
+export function formatCheckoutAddress(order) {
+  let address = order.delivery_address ?? order.shipping_address;
+  if (typeof address === 'string') {
+    try { address = JSON.parse(address); } catch { return address; }
+  }
+  if (typeof address === 'string') return address;
+  return [
+    address?.address || address?.address_line || address?.street,
+    address?.city,
+    address?.state,
+    address?.postal_code || address?.pincode,
+  ].filter(Boolean).join(', ');
+}
+
+export function checkoutTotalPaid(order) {
+  const status = order.status?.toUpperCase();
+  if (order.payment_method === 'cod' && status === 'DELIVERED') return order.total_amount;
+  if (order.total_paid != null) return order.total_paid;
+  if (order.payment_method === 'cod' || status === 'PENDING') return 0;
+  if (status === 'CANCELLED' && !order.payment_id && !order.razorpay_payment_id) return 0;
+  return order.total_amount;
+}
+
+export function readCheckoutConfirmation(id, user) {
   return storedOrders().find((order) =>
-    order && String(order.id) === id &&
-    (order.guest_checkout || (email && order.customer_email?.toLowerCase() === email.toLowerCase()))
+    order && (String(order.id) === id || String(checkoutOrderId(order)) === id) &&
+      (order.guest_checkout || matchesCheckoutAccount(order, user))
   );
 }
 
 export function saveCheckoutOrder(order) {
   const saved = storedOrders().filter((item) =>
-    String(item?.id) !== String(order.id) ||
-      typeof item?.customer_email !== 'string' ||
-      item.customer_email.toLowerCase() !== order.customer_email.toLowerCase()
+    !matchesCheckoutAccount(item, { uid: order.firebaseUid, email: order.customer_email }) ||
+      String(checkoutOrderId(item)) !== String(checkoutOrderId(order))
   );
   localStorage.setItem(ordersKey, JSON.stringify([order, ...saved]));
 }
@@ -58,5 +131,7 @@ export function paymentMethodLabel(order) {
 }
 
 export function isSimulatedOrder(order) {
-  return Boolean(order.simulated || order.razorpay_payment_id?.startsWith('pay_Pitor') || order.razorpay_payment_id?.startsWith('pay_mock_'));
+  const paymentId = order.razorpay_payment_id || order.payment_id;
+  return Boolean(order.simulated || order.payment_method === 'razorpay_mock' ||
+    paymentId?.startsWith('pay_Pitor') || paymentId?.startsWith('pay_mock_'));
 }

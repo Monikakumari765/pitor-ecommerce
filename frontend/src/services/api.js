@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { firebaseAuth } from '../auth/firebase';
+import { deliveryStorageScope, readDeliveryStorage } from '../utils/deliveryLocation';
 
 export const apiBase = import.meta.env.MODE === 'vercel'
   ? '/api'
@@ -6,26 +8,45 @@ export const apiBase = import.meta.env.MODE === 'vercel'
 
 const api = axios.create({ baseURL: apiBase });
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('pitor_token');
+api.interceptors.request.use(async (config) => {
+  if (config.skipAccount || config.accountScope === 'guest') return config;
+
+  const firebaseUser = firebaseAuth?.currentUser;
+  if (config.accountScope) {
+    const user = firebaseUser || readDeliveryStorage('pitor_user', null);
+    if (deliveryStorageScope(user, true) !== config.accountScope) {
+      throw new Error('Your signed-in account changed. Try again.');
+    }
+  }
+
+  const token = firebaseUser ? await firebaseUser.getIdToken() : readPasswordToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
 
+function readPasswordToken() {
+  try {
+    return readDeliveryStorage('pitor_user', null)?.uid ? null : localStorage.getItem('pitor_token');
+  } catch {
+    return null;
+  }
+}
+
 export async function loginUser(credentials) {
-  const { data } = await api.post('/auth/login', credentials);
+  const { data } = await api.post('/auth/login', credentials, { skipAccount: true });
   return data;
 }
 
 export async function registerUser(payload) {
-  const { data } = await api.post('/auth/register', payload);
+  const { data } = await api.post('/auth/register', payload, { skipAccount: true });
   return data;
 }
 
 export async function fetchProducts(filters = {}, signal) {
   const { data } = await api.get('/products', {
+    skipAccount: true,
     signal,
     params: {
       search: filters.search || undefined,
@@ -38,7 +59,7 @@ export async function fetchProducts(filters = {}, signal) {
 }
 
 export async function fetchProductReviews(productId, signal) {
-  const { data } = await api.get(`/products/${productId}/reviews`, { signal });
+  const { data } = await api.get(`/products/${productId}/reviews`, { signal, skipAccount: true });
   return data;
 }
 
@@ -82,8 +103,9 @@ export async function fetchOrders(signal) {
   return data;
 }
 
-export async function fetchMyOrders() {
-  const { data } = await api.get('/my-orders');
+export async function fetchMyOrders(signal) {
+  const { data } = await api.get('/orders', { params: { scope: 'mine' }, signal, timeout: 10_000 });
+  if (!Array.isArray(data)) throw new Error('Invalid order history response.');
   return data;
 }
 
@@ -112,11 +134,12 @@ export async function createCoupon(payload) {
   return data;
 }
 
-export async function createOrder(orderPayload, idempotencyKey, reservationIds = []) {
+export async function createOrder(orderPayload, idempotencyKey, { reservationIds = [], accountScope } = {}) {
   const payload = reservationIds.length
     ? { ...orderPayload, reservation_ids: reservationIds }
     : orderPayload;
   const { data } = await api.post('/orders', payload, {
+    accountScope,
     headers: { 'Idempotency-Key': idempotencyKey },
     timeout: 15_000,
   });
@@ -142,8 +165,8 @@ export async function createRazorpayOrder(orderId, idempotencyKey) {
   return data;
 }
 
-export async function requestMockOrder(order) {
-  const { data } = await api.post('/payments/mock-order', order, { timeout: 5_000 });
+export async function requestMockOrder(order, accountScope) {
+  const { data } = await api.post('/payments/mock-order', order, { accountScope, timeout: 5_000 });
   return data;
 }
 
@@ -181,34 +204,34 @@ export async function saveAddress(address) {
   return data;
 }
 
-export async function exchangeFirebaseToken(idToken, signal) {
-  const { data } = await axios.post('/auth/firebase', { idToken }, { baseURL: apiBase, signal, timeout: 10_000 });
-  return data;
+export async function fetchGoogleAccount(idToken, signal) {
+  const { data } = await api.post('/auth/firebase', { idToken }, { signal, timeout: 10_000, skipAccount: true });
+  return data.user;
 }
 
-function productRequestOptions({ browserKey, token }) {
+function productRequestOptions({ browserKey, accountScope }) {
   return {
-    baseURL: apiBase,
+    accountScope,
     timeout: 6_000,
-    headers: browserKey ? { 'X-Product-Request-Key': browserKey } : { Authorization: `Bearer ${token}` },
+    headers: browserKey ? { 'X-Product-Request-Key': browserKey } : undefined,
   };
 }
 
 export async function createProductRequest(request, identity) {
   const { id, product_name, category, max_budget, details, contact_email } = request;
-  const { data } = await axios.post('/product-requests', { id, product_name, category, max_budget, details, contact_email }, productRequestOptions(identity));
+  const { data } = await api.post('/product-requests', { id, product_name, category, max_budget, details, contact_email }, productRequestOptions(identity));
   if (data?.id !== id || typeof data.status !== 'string') throw new Error('Invalid product request response.');
   return data;
 }
 
 export async function fetchProductRequests(identity) {
-  const { data } = await axios.get('/product-requests', productRequestOptions(identity));
+  const { data } = await api.get('/product-requests', productRequestOptions(identity));
   if (!Array.isArray(data)) throw new Error('Invalid product request history.');
   return data;
 }
 
 export async function searchDeliveryLocations(query, signal) {
-  const { data } = await api.get('/delivery-locations/search', { params: { q: query }, signal, timeout: 8_000 });
+  const { data } = await api.get('/delivery-locations/search', { params: { q: query }, signal, timeout: 8_000, skipAccount: true });
   if (!Array.isArray(data)) throw new Error('Invalid location search response');
   return data;
 }
@@ -217,6 +240,6 @@ export async function reverseDeliveryLocation(latitude, longitude, signal) {
   const { data } = await api.post('/delivery-locations/reverse', {
     latitude: Number(latitude.toFixed(3)),
     longitude: Number(longitude.toFixed(3)),
-  }, { signal, timeout: 8_000 });
+  }, { signal, timeout: 8_000, skipAccount: true });
   return data;
 }

@@ -11,7 +11,7 @@ function loadWishlist(key) {
 }
 
 export function useWishlist(user, notify) {
-  const key = `pitor_wishlist_${user?.id ?? 'guest'}`;
+  const key = `pitor_wishlist_${user?.uid ? `firebase:${user.uid}` : user?.id ?? 'guest'}`;
   const [ids, setIds] = useState(() => loadWishlist(key));
   const [synced, setSynced] = useState(!user);
   const [error, setError] = useState('');

@@ -48,7 +48,7 @@ export default function StoreFooter({ onRequestProduct }) {
               <li><Link to="/?quiz=1" aria-haspopup="dialog">Find Your Match (Style &amp; Size Quiz)</Link></li>
               <li><button type="button" aria-haspopup="dialog" onClick={() => onRequestProduct()}>Request a Product</button></li>
               <li><Link to="/?wishlist=1#catalog" state={catalogueNavigation}>Personal Saved Wishlist</Link></li>
-              <li><Link to="/orders" state={footerNavigation}>My Account &amp; Order Tracking</Link></li>
+              <li><Link to="/account/orders" state={footerNavigation}>My Orders</Link></li>
               <li><Link to="/account/product-requests" state={footerNavigation}>My Product Requests</Link></li>
             </ul>
           </nav>

@@ -88,6 +88,7 @@ type RestockRequest struct {
 type CreateOrderRequest struct {
 	CustomerName     string               `json:"customer_name"`
 	CustomerEmail    string               `json:"customer_email"`
+	FirebaseUID      string               `json:"firebaseUid"`
 	ShippingAddress  json.RawMessage      `json:"shipping_address"`
 	PaymentMethod    string               `json:"payment_method"`
 	DeliveryETA      string               `json:"delivery_eta"`
@@ -155,7 +156,16 @@ func (handlers *APIHandlers) RegisterRoutes(router gin.IRouter, razorpay *Razorp
 	api.GET("/products", handlers.GetProducts)
 	api.POST("/reservations", middleware.AuthRequired(), handlers.CreateReservation)
 	api.POST("/inventory/:productId/restock", middleware.AuthRequired(), middleware.AdminOnly(), handlers.RestockInventory)
-	api.GET("/orders", middleware.AuthRequired(), middleware.AdminOnly(), handlers.GetOrders)
+	adminOrders := middleware.AdminOnly()
+	api.GET("/orders", middleware.AuthRequired(), func(c *gin.Context) {
+		if c.Query("scope") == "mine" {
+			// The customer response ends the chain before the admin listing.
+			c.Abort()
+			handlers.GetMyOrders(c)
+			return
+		}
+		adminOrders(c)
+	}, handlers.GetOrders)
 	api.POST("/orders", middleware.AuthRequired(), handlers.CreateOrder)
 	api.GET("/my-orders", middleware.AuthRequired(), handlers.GetMyOrders)
 	api.GET("/orders/:id/invoice", middleware.AuthRequired(), handlers.DownloadOrderInvoice)
@@ -549,6 +559,7 @@ func (handlers *APIHandlers) GetOrders(c *gin.Context) {
 }
 
 func (handlers *APIHandlers) GetMyOrders(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
 	email, ok := authenticatedEmail(c, handlers.pool)
 	if !ok {
 		return
@@ -704,6 +715,10 @@ func (handlers *APIHandlers) CreateOrder(c *gin.Context) {
 	}
 	if !strings.EqualFold(email.Address, accountEmail) {
 		c.JSON(400, gin.H{"error": "customer_email must match the signed-in account"})
+		return
+	}
+	if request.FirebaseUID != "" && request.FirebaseUID != c.GetString("firebaseUID") {
+		c.JSON(http.StatusForbidden, gin.H{"error": "firebaseUid must match the signed-in account"})
 		return
 	}
 
