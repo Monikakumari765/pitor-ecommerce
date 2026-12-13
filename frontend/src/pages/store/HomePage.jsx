@@ -171,6 +171,12 @@ export default function HomePage({
   }
 
   const recentProducts = [...new Set(recentIds.map((id) => products.find((product) => product.sku === id || product.id === id)).filter(Boolean))];
+
+  function removeRecentlyViewed(product) {
+    setRecentIds((ids) => ids.filter((id) => id !== product.sku && id !== product.id));
+    if (recentProducts.length === 1) document.getElementById('catalog-title')?.focus({ preventScroll: true });
+  }
+
   const catalogFilters = readCatalogFilters(params);
   const selectedCategory = catalogFilters.categories.length === 1
     ? storefrontCategories.find(({ slug }) => slug === catalogFilters.categories[0])?.label ?? ''
@@ -406,6 +412,7 @@ export default function HomePage({
           products={recentProducts}
           getCategory={storefrontCategory}
           onClear={clearRecentlyViewed}
+          onRemove={removeRecentlyViewed}
           onSelect={viewProduct}
         />
       )}

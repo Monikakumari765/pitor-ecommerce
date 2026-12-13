@@ -6,9 +6,8 @@
   --recent-copy: #646662;
   --recent-muted: #757773;
   --recent-eyebrow: #9b855b;
-  --recent-control-border: #dcd7ca;
-  --recent-control-ink: #363835;
-  --recent-control-hover: #f2efe7;
+  --recent-clear: #646662;
+  --recent-clear-hover: #1a1d1a;
   margin-top: 40px;
   padding: 56px 24px;
   border-block: 1px solid var(--recent-border);
@@ -23,9 +22,8 @@
   --recent-copy: var(--text-muted);
   --recent-muted: var(--text-muted);
   --recent-eyebrow: var(--accent-gold);
-  --recent-control-border: var(--border-warm);
-  --recent-control-ink: var(--text-ink);
-  --recent-control-hover: var(--surface-parchment);
+  --recent-clear: #a3a096;
+  --recent-clear-hover: #f4f1ea;
 }
 
 .header {
@@ -49,7 +47,6 @@
 }
 
 .eyebrow svg,
-.clear svg,
 .studio svg { flex: none; }
 
 .heading {
@@ -66,21 +63,18 @@
 }
 
 .clear {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
-  border: 1px solid var(--recent-control-border);
-  border-radius: 6px;
-  background: var(--recent-paper);
-  color: var(--recent-control-ink);
+  align-self: flex-start;
+  margin-inline-start: auto;
+  padding: 4px 0;
+  color: var(--recent-clear);
   font-size: 13px;
   cursor: pointer;
 }
 
 .clear:hover {
-  border-color: #ba8073;
-  background: var(--recent-control-hover);
+  color: var(--recent-clear-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .grid {
@@ -110,14 +104,37 @@
 
 .image {
   width: 100%;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 1;
+}
+
+.remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 10;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  min-inline-size: 0;
+  min-block-size: 0;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 999px;
+  background: rgb(20 24 21 / 78%);
+  color: #f4f1ea;
+  cursor: pointer;
+}
+
+.remove:hover {
+  border-color: #dc2626;
+  background: #dc2626;
 }
 
 .category {
   position: absolute;
   top: 8px;
   left: 8px;
-  max-width: calc(100% - 16px);
+  max-width: calc(100% - 48px);
   overflow: hidden;
   padding: 4px 8px;
   border-radius: 3px;

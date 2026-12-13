@@ -1,9 +1,9 @@
-import { History, Store, Trash2 } from 'lucide-react';
+import { History, Store, X } from 'lucide-react';
 import ProductImage from './ProductImage';
 import { formatCompactRupees } from '../utils/currency';
 import styles from './RecentlyViewed.module.css';
 
-export default function RecentlyViewed({ products, getCategory, onClear, onSelect }) {
+export default function RecentlyViewed({ products, getCategory, onClear, onRemove, onSelect }) {
   return (
     <section className={styles.section} aria-labelledby="recent-title">
       <div className={styles.header}>
@@ -13,7 +13,7 @@ export default function RecentlyViewed({ products, getCategory, onClear, onSelec
           <p className={styles.subtitle}>Handcrafted pieces you explored from verified artisan studios</p>
         </div>
         <button type="button" className={styles.clear} onClick={onClear}>
-          <Trash2 size={14} aria-hidden="true" /> Clear History
+          Clear all
         </button>
       </div>
       <ul className={styles.grid}>
@@ -26,9 +26,25 @@ export default function RecentlyViewed({ products, getCategory, onClear, onSelec
             <li key={product.id}>
               <article className={styles.card}>
                 <div className={styles.media}>
-                  <ProductImage src={product.image_url} className={styles.image} />
+                  <ProductImage src={product.image_url} className={styles.image} imageClassName="object-center" />
                   {category && <span className={styles.category} title={category}>{category}</span>}
                 </div>
+                <button
+                  type="button"
+                  className={styles.remove}
+                  aria-label="Remove from recently viewed"
+                  title={`Remove ${product.name} from recently viewed`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    event.preventDefault();
+                    const item = event.currentTarget.closest('li');
+                    const adjacentItem = item?.nextElementSibling ?? item?.previousElementSibling;
+                    adjacentItem?.querySelector('button')?.focus({ preventScroll: true });
+                    onRemove(product);
+                  }}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
                 <div className={styles.body}>
                   <p className={styles.studio} title={studio}>
                     <Store size={13} aria-hidden="true" />
