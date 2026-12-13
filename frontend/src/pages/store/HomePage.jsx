@@ -333,7 +333,7 @@ export default function HomePage({
       <section id="catalog" aria-labelledby="catalog-title" className="scroll-mt-36">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 id="catalog-title" tabIndex={-1} className="font-serif store-heading">
+          <h2 id="catalog-title" tabIndex={-1} className="font-serif store-heading focus:outline-none">
             {showWishlist ? 'Your wishlist' : searchFilter ? `Results for “${searchFilter}”` : selectedCategory || (catalogFilterCount(catalogFilters) ? 'Filtered products' : 'Shop all products')}
           </h2>
           {!isLoading && !catalogError && (
